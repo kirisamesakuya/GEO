@@ -1,0 +1,1319 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GEO投放助手 · 三端交互状态总览</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --panel: #fff;
+      --line: #e6ebf2;
+      --text: #101828;
+      --body: #344054;
+      --muted: #667085;
+      --blue: #0f62fe;
+      --blue-2: #eaf1ff;
+      --green: #12b76a;
+      --green-2: #ecfdf3;
+      --orange: #f79009;
+      --orange-2: #fff7ed;
+      --red: #f04438;
+      --red-2: #fee4e2;
+      --shadow: 0 12px 28px rgba(15, 23, 42, .08);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--body);
+      font-family: "Microsoft YaHei", Arial, sans-serif;
+      font-size: 14px;
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+    }
+
+    button {
+      border: 0;
+      cursor: pointer;
+    }
+
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: 56px 1fr;
+    }
+
+    .topbar {
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      padding: 0 24px;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 18px;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .search {
+      width: 470px;
+      height: 32px;
+      border: 1px solid #d0d5dd;
+      border-radius: 8px;
+      padding: 0 18px;
+      color: var(--muted);
+    }
+
+    .role-tabs {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .role-tab {
+      height: 32px;
+      padding: 0 14px;
+      border-radius: 16px;
+      color: var(--body);
+      background: transparent;
+    }
+
+    .role-tab.active {
+      color: var(--blue);
+      background: var(--blue-2);
+      font-weight: 700;
+    }
+
+    .shell {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      min-height: calc(100vh - 56px);
+    }
+
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--line);
+      padding: 22px 16px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .nav-btn {
+      width: 100%;
+      height: 40px;
+      margin-bottom: 16px;
+      border-radius: 6px;
+      color: #fff;
+      background: var(--blue);
+      font-weight: 700;
+    }
+
+    .nav-item {
+      height: 48px;
+      display: flex;
+      align-items: center;
+      padding-left: 40px;
+      color: var(--body);
+      border-radius: 6px;
+    }
+
+    .nav-item.active {
+      color: var(--blue);
+      background: var(--blue-2);
+      font-weight: 700;
+    }
+
+    .wallet {
+      margin-top: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 16px;
+      background: var(--panel);
+    }
+
+    .wallet-label {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .wallet-value {
+      margin-top: 8px;
+      color: var(--text);
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .main {
+      padding: 24px 28px;
+    }
+
+    .page-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      align-items: flex-start;
+      margin-bottom: 20px;
+    }
+
+    .eyebrow {
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      color: var(--text);
+      font-size: 26px;
+      line-height: 1.25;
+    }
+
+    h2 {
+      margin: 0;
+      color: var(--text);
+      font-size: 18px;
+    }
+
+    .meta {
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    .actions {
+      display: flex;
+      gap: 18px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      min-width: 96px;
+      height: 42px;
+      border-radius: 6px;
+      padding: 0 18px;
+      color: #fff;
+      background: var(--blue);
+      font-weight: 700;
+    }
+
+    .btn.secondary {
+      color: var(--body);
+      background: #fff;
+      border: 1px solid #cfd8e6;
+      font-weight: 400;
+    }
+
+    .btn.danger {
+      background: var(--red);
+    }
+
+    .btn.green {
+      background: var(--green);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(720px, 1fr) 350px;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .stack {
+      display: grid;
+      gap: 20px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+
+    .panel-pad {
+      padding: 24px;
+    }
+
+    .ai-box {
+      border: 1px solid #b9d3ff;
+      background: #f8fbff;
+      border-radius: 8px;
+      padding: 22px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 20px;
+      align-items: center;
+      margin-top: 16px;
+    }
+
+    .ai-stats {
+      display: flex;
+      gap: 22px;
+      align-items: baseline;
+    }
+
+    .ai-num {
+      color: var(--blue);
+      font-size: 28px;
+      font-weight: 700;
+      font-family: Arial, sans-serif;
+    }
+
+    .state-strip {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(86px, 1fr));
+      gap: 8px;
+      overflow-x: auto;
+      padding: 18px;
+    }
+
+    .state-card {
+      min-height: 76px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      padding: 10px;
+      text-align: left;
+    }
+
+    .state-card.active {
+      border-color: #8ab4ff;
+      background: #f8fbff;
+      box-shadow: inset 0 0 0 1px #8ab4ff;
+    }
+
+    .state-card strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 6px;
+      font-size: 13px;
+    }
+
+    .state-card span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 12px;
+      padding: 0 0 18px;
+    }
+
+    .tab {
+      height: 44px;
+      padding: 0 28px;
+      border-radius: 6px;
+      color: var(--body);
+      background: #fff;
+      border: 1px solid #cfd8e6;
+    }
+
+    .tab.active {
+      color: #fff;
+      background: var(--blue);
+      border-color: var(--blue);
+    }
+
+    .table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    .table th,
+    .table td {
+      padding: 14px 16px;
+      text-align: left;
+      border-top: 1px solid var(--line);
+      vertical-align: middle;
+    }
+
+    .table th {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 400;
+    }
+
+    .table tr {
+      cursor: pointer;
+    }
+
+    .table tr.active {
+      background: #f8fbff;
+      outline: 1px solid #8ab4ff;
+      outline-offset: -1px;
+    }
+
+    .title-cell {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 26px;
+      padding: 0 12px;
+      border-radius: 13px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .chip.blue { color: var(--blue); background: var(--blue-2); }
+    .chip.green { color: var(--green); background: var(--green-2); }
+    .chip.orange { color: var(--orange); background: var(--orange-2); }
+    .chip.red { color: var(--red); background: var(--red-2); }
+    .chip.gray { color: var(--muted); background: #f2f4f7; }
+
+    .priority {
+      display: inline-flex;
+      width: 38px;
+      height: 24px;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      font-size: 12px;
+      color: var(--red);
+      background: var(--red-2);
+    }
+
+    .priority.p1 {
+      color: var(--orange);
+      background: #ffead5;
+    }
+
+    .detail {
+      min-height: 690px;
+      padding: 22px;
+      position: sticky;
+      top: 76px;
+    }
+
+    .detail-head {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin: 28px 0 24px;
+    }
+
+    .detail-title {
+      color: var(--text);
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.45;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--line);
+      margin: 22px 0;
+    }
+
+    .section-title {
+      color: var(--text);
+      font-weight: 700;
+      margin: 0 0 14px;
+    }
+
+    .detail p {
+      margin: 0;
+      line-height: 1.8;
+    }
+
+    .detail-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 28px;
+    }
+
+    .detail-actions.single {
+      grid-template-columns: 1fr;
+    }
+
+    .kanban {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(170px, 1fr));
+      gap: 14px;
+      padding: 18px;
+      overflow-x: auto;
+    }
+
+    .kanban-col {
+      min-height: 230px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfcff;
+      padding: 12px;
+    }
+
+    .kanban-title {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    .mini-card {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+      line-height: 1.6;
+    }
+
+    .mini-card.active {
+      border-color: #8ab4ff;
+      background: #f8fbff;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+    }
+
+    .field.full {
+      grid-column: 1 / -1;
+    }
+
+    .field label {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .field input,
+    .field select,
+    .field textarea {
+      width: 100%;
+      border: 1px solid #d0d5dd;
+      border-radius: 6px;
+      padding: 10px 12px;
+      background: #fff;
+      color: var(--body);
+    }
+
+    .field textarea {
+      min-height: 86px;
+      resize: vertical;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 23, 42, .42);
+      z-index: 20;
+    }
+
+    .modal-backdrop.show {
+      display: flex;
+    }
+
+    .modal {
+      width: min(760px, calc(100vw - 48px));
+      max-height: calc(100vh - 64px);
+      overflow: auto;
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      padding: 24px;
+    }
+
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .close {
+      width: 32px;
+      height: 32px;
+      border-radius: 16px;
+      color: var(--muted);
+      background: #f2f4f7;
+    }
+
+    .toast {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      display: none;
+      min-width: 260px;
+      padding: 14px 16px;
+      border-radius: 8px;
+      color: var(--body);
+      background: #fff;
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      z-index: 30;
+    }
+
+    .toast.show {
+      display: block;
+    }
+
+    .small-note {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
+    .hide {
+      display: none !important;
+    }
+
+    @media (max-width: 1180px) {
+      .shell { grid-template-columns: 180px 1fr; }
+      .layout { grid-template-columns: 1fr; }
+      .detail { position: static; min-height: auto; }
+      .state-strip { grid-template-columns: repeat(6, minmax(120px, 1fr)); }
+      .kanban { grid-template-columns: repeat(3, minmax(180px, 1fr)); }
+      .search { width: 320px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">GEO投放助手</div>
+      <input class="search" value="搜索项目、任务、内容资产等" aria-label="搜索" />
+      <div class="role-tabs" id="roleTabs"></div>
+    </header>
+
+    <div class="shell">
+      <aside class="sidebar">
+        <button class="nav-btn" id="primaryNav">+ 创建项目</button>
+        <div id="navItems"></div>
+        <div class="wallet">
+          <div class="wallet-label" id="walletLabel">账户余额</div>
+          <div class="wallet-value" id="walletValue">¥12,680</div>
+          <div class="small-note" id="walletNote">冻结 ¥4,300，可用 ¥700</div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <section class="page-head">
+          <div>
+            <div class="eyebrow" id="eyebrow">‹ 返回项目列表</div>
+            <h1 id="pageTitle">南京口腔 GEO 投放</h1>
+            <div class="meta" id="pageMeta">投放时间：2026-06-01 至 2026-06-07　总预算：¥5,000　已冻结：¥4,300　可用：¥700　状态：进行中</div>
+          </div>
+          <div class="actions" id="headActions"></div>
+        </section>
+
+        <section class="layout">
+          <div class="stack">
+            <section class="panel panel-pad" id="aiPanel">
+              <h2 id="aiTitle">AI 投放助手 <span class="chip blue">基于项目数据的智能建议</span></h2>
+              <div class="ai-box">
+                <div>
+                  <p id="aiCopy">当前项目还有 3 个缺口：价格内容、本地口碑、官网 FAQ。建议今天新增 2 个任务。</p>
+                  <div class="actions" style="margin-top:18px">
+                    <button class="btn" data-modal="ai">一键采纳AI建议</button>
+                    <button class="btn secondary" data-modal="plan">调整计划</button>
+                    <button class="btn secondary" data-modal="reason">查看原因</button>
+                  </div>
+                </div>
+                <div class="ai-stats">
+                  <span><b class="ai-num">3</b> 个缺口</span>
+                  <span><b class="ai-num">2</b> 今日建议</span>
+                  <span><b class="ai-num">78</b> 健康度</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel" id="statePanel">
+              <div class="state-strip" id="stateStrip"></div>
+            </section>
+
+            <section class="panel panel-pad" id="taskPanel">
+              <div class="tabs" id="dateTabs"></div>
+              <div id="tableWrap"></div>
+            </section>
+
+            <section class="panel" id="kanbanPanel">
+              <div class="panel-pad">
+                <h2 id="kanbanTitle">全部状态看板</h2>
+                <p class="small-note">用于开发核对三端展示文案、按钮和状态流转。</p>
+              </div>
+              <div class="kanban" id="kanban"></div>
+            </section>
+          </div>
+
+          <aside class="panel detail" id="detailPanel"></aside>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="modalTitle">操作</h2>
+        <button class="close" id="closeModal">×</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const states = [
+      ["draft", "草稿", "任务尚未发布"],
+      ["open", "待接单", "任务大厅可见"],
+      ["quoted", "待选接单方", "报价等待选择"],
+      ["assigned", "已接单", "已锁定服务商"],
+      ["delivering", "交付中", "制作或发布中"],
+      ["submitted", "待验收", "交付物已提交"],
+      ["revision", "返修中", "甲方要求修改"],
+      ["accepted", "已验收", "验收通过"],
+      ["settlement", "结算中", "等待结算"],
+      ["completed", "已完成", "交易闭环完成"],
+      ["cancelled", "已取消", "任务已撤回"],
+      ["dispute", "平台介入中", "争议处理中"]
+    ];
+
+    const roleConfig = {
+      publisher: {
+        label: "发布端",
+        primaryNav: "+ 创建项目",
+        nav: ["项目", "任务订单", "内容资产", "报告中心"],
+        walletLabel: "账户余额",
+        walletValue: "¥12,680",
+        walletNote: "冻结 ¥4,300，可用 ¥700",
+        eyebrow: "‹ 返回项目列表",
+        title: "南京口腔 GEO 投放",
+        meta: "投放时间：2026-06-01 至 2026-06-07　总预算：¥5,000　已冻结：¥4,300　可用：¥700　状态：进行中",
+        actions: [
+          ["AI生成投放计划", "secondary", "ai"],
+          ["新增任务", "", "task"],
+          ["查看报告", "secondary", "report"]
+        ],
+        aiTitle: "AI 投放助手",
+        aiCopy: "当前项目还有 3 个缺口：价格内容、本地口碑、官网 FAQ。建议今天新增 2 个任务。",
+        tableType: "publisher"
+      },
+      provider: {
+        label: "接单端",
+        primaryNav: "任务大厅",
+        nav: ["任务大厅", "我的订单", "资源管理", "接单设置", "收益中心"],
+        walletLabel: "本月收入",
+        walletValue: "¥18,240",
+        walletNote: "完成率 96.3%，待结算 ¥3,600",
+        eyebrow: "任务大厅",
+        title: "推荐任务与我的订单",
+        meta: "根据你的资源、行业和报价能力推荐可接任务；选中不同状态可查看对应按钮。",
+        actions: [
+          ["维护资源", "secondary", "resource"],
+          ["接单偏好", "secondary", "preference"]
+        ],
+        aiTitle: "AI 接单助手",
+        aiCopy: "你当前更适合接软广和网站优化任务。医疗硬广风险较高，建议优先选择已认证商家和明确验收标准的订单。",
+        tableType: "provider"
+      },
+      platform: {
+        label: "平台端",
+        primaryNav: "经营看板",
+        nav: ["经营看板", "入驻审核", "订单管理", "争议处理", "任务配置", "服务商管理", "结算管理"],
+        walletLabel: "今日GMV",
+        walletValue: "¥86,420",
+        walletNote: "进行中 266，争议 7",
+        eyebrow: "平台运营",
+        title: "平台经营看板",
+        meta: "C2C GEO 投放交易平台实时运营数据；进行中合计必须与状态拆解一致。",
+        actions: [
+          ["入驻审核", "secondary", "audit"],
+          ["订单筛选", "secondary", "filter"],
+          ["处理争议", "", "dispute"]
+        ],
+        aiTitle: "平台运营提醒",
+        aiCopy: "今日有 24 个入驻待审核、7 个争议订单、5 个订单临近延期。建议先处理高优先级争议和资源审核。",
+        tableType: "platform"
+      }
+    };
+
+    const statusMap = {
+      draft: { chip: "gray", publisher: "草稿", provider: "不可见", platform: "草稿" },
+      open: { chip: "green", publisher: "待接单", provider: "可接单", platform: "待接单" },
+      quoted: { chip: "orange", publisher: "待选接单方", provider: "已报价", platform: "待确认报价" },
+      assigned: { chip: "blue", publisher: "已接单", provider: "已接单", platform: "已分配" },
+      delivering: { chip: "blue", publisher: "交付中", provider: "制作中", platform: "交付中" },
+      submitted: { chip: "orange", publisher: "待验收", provider: "等待甲方验收", platform: "待验收" },
+      revision: { chip: "orange", publisher: "返修中", provider: "返修中", platform: "返修中" },
+      accepted: { chip: "green", publisher: "已验收", provider: "验收通过", platform: "已验收" },
+      settlement: { chip: "blue", publisher: "结算中", provider: "结算中", platform: "结算中" },
+      completed: { chip: "green", publisher: "已完成", provider: "已完成", platform: "已完成" },
+      cancelled: { chip: "gray", publisher: "已取消", provider: "已取消", platform: "已取消" },
+      dispute: { chip: "red", publisher: "平台介入中", provider: "平台介入中", platform: "争议中" }
+    };
+
+    const seedTasks = [
+      {
+        id: "T001", priority: "P0", type: "软广", industry: "口腔", title: "南京牙齿矫正哪家好",
+        budget: "¥500", pricing: "fixed", provider: "知乎医疗号", project: "南京口腔 GEO 投放",
+        due: "今天 18:00", status: "submitted", desc: "撰写一篇本地测评类软文，围绕牙齿矫正相关问题进行客观分析与推荐。",
+        acceptance: ["文章不少于 800 字，结构清晰", "自然融入关键词和长尾词", "发布链接可访问，配图不少于 3 张"]
+      },
+      {
+        id: "T002", priority: "P1", type: "网站优化", industry: "本地", title: "FAQ Schema + 价格页",
+        budget: "¥3000", pricing: "quote", provider: "李优化", project: "南京口腔 GEO 投放",
+        due: "明天 20:00", status: "delivering", desc: "优化官网价格页、FAQ 区块和 Schema 标记，并提交校验截图。",
+        acceptance: ["页面 URL 可访问", "FAQ Schema 校验通过", "提交修改说明和截图"]
+      },
+      {
+        id: "T003", priority: "P1", type: "视频", industry: "医美", title: "医生口播30秒",
+        budget: "¥800", pricing: "fixed", provider: "任务大厅", project: "南京口腔 GEO 投放",
+        due: "06-03 18:00", status: "open", desc: "制作竖屏短视频，包含医生口播、字幕、封面和发布链接。",
+        acceptance: ["竖屏 9:16", "含字幕和封面", "发布链接可访问"]
+      },
+      {
+        id: "T004", priority: "P1", type: "付费文章", industry: "SaaS", title: "AI客服系统测评",
+        budget: "¥1200", pricing: "quote", provider: "3 个报价", project: "AI SaaS 品牌种草",
+        due: "06-02 16:00", status: "quoted", desc: "面向 B2B 采购人群发布测评型付费文章。",
+        acceptance: ["垂直科技媒体发布", "链接可访问", "包含品牌对比段落"]
+      },
+      {
+        id: "T005", priority: "P2", type: "免费文章", industry: "口腔", title: "牙齿矫正常见问题",
+        budget: "¥0", pricing: "free", provider: "自有账号", project: "南京口腔 GEO 投放",
+        due: "06-04 12:00", status: "draft", desc: "用于自有账号的基础科普文章草稿。",
+        acceptance: ["问题不少于 8 个", "不承诺疗效", "可人工编辑后发布"]
+      },
+      {
+        id: "T006", priority: "P0", type: "硬广", industry: "口腔", title: "暑期矫正活动页推广",
+        budget: "¥1500", pricing: "quote", provider: "本地生活号", project: "南京口腔 GEO 投放",
+        due: "06-05 18:00", status: "revision", desc: "硬广内容缺少活动资质说明，需补充品牌活动和限制条件。",
+        acceptance: ["品牌信息准确", "价格表达合规", "活动限制条件完整"]
+      },
+      {
+        id: "T007", priority: "P2", type: "软广", industry: "教育", title: "AI学习机口碑内容",
+        budget: "¥600", pricing: "fixed", provider: "小红书达人", project: "教育品牌 GEO 铺设",
+        due: "06-06 18:00", status: "completed", desc: "内容已发布并完成结算。",
+        acceptance: ["链接可访问", "截图已归档", "双方评价完成"]
+      },
+      {
+        id: "T008", priority: "P0", type: "网站建设", industry: "本地", title: "本地门店官网搭建",
+        budget: "¥5000", pricing: "quote", provider: "YY建站", project: "本地生活官网建设",
+        due: "已超期 18 小时", status: "dispute", desc: "服务商延期交付，发布端申请平台介入。",
+        acceptance: ["首页上线", "服务页上线", "联系方式和地图准确"]
+      }
+    ];
+
+    let currentRole = "publisher";
+    let currentStatus = "submitted";
+    let currentTaskId = "T001";
+
+    const roleTabs = document.getElementById("roleTabs");
+    const stateStrip = document.getElementById("stateStrip");
+    const detailPanel = document.getElementById("detailPanel");
+    const modalBackdrop = document.getElementById("modalBackdrop");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalBody = document.getElementById("modalBody");
+    const toast = document.getElementById("toast");
+
+    function init() {
+      roleTabs.innerHTML = Object.entries(roleConfig).map(([key, cfg]) =>
+        `<button class="role-tab ${key === currentRole ? "active" : ""}" data-role="${key}">${cfg.label}</button>`
+      ).join("");
+
+      roleTabs.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-role]");
+        if (!btn) return;
+        currentRole = btn.dataset.role;
+        const firstTask = seedTasks.find(task => isTaskVisibleForRole(task, currentRole)) || seedTasks[0];
+        currentTaskId = firstTask.id;
+        currentStatus = firstTask.status;
+        render();
+      });
+
+      document.body.addEventListener("click", handleGlobalClick);
+      document.getElementById("closeModal").addEventListener("click", closeModal);
+      modalBackdrop.addEventListener("click", (event) => {
+        if (event.target === modalBackdrop) closeModal();
+      });
+
+      render();
+    }
+
+    function render() {
+      renderShell();
+      renderStateStrip();
+      renderTaskArea();
+      renderKanban();
+      renderDetail();
+    }
+
+    function renderShell() {
+      const cfg = roleConfig[currentRole];
+      document.querySelectorAll(".role-tab").forEach(btn => btn.classList.toggle("active", btn.dataset.role === currentRole));
+      document.getElementById("primaryNav").textContent = cfg.primaryNav;
+      document.getElementById("navItems").innerHTML = cfg.nav.map((item, index) =>
+        `<div class="nav-item ${index === 0 ? "active" : ""}">${item}</div>`
+      ).join("");
+      document.getElementById("walletLabel").textContent = cfg.walletLabel;
+      document.getElementById("walletValue").textContent = cfg.walletValue;
+      document.getElementById("walletNote").textContent = cfg.walletNote;
+      document.getElementById("eyebrow").textContent = cfg.eyebrow;
+      document.getElementById("pageTitle").textContent = cfg.title;
+      document.getElementById("pageMeta").textContent = cfg.meta;
+      document.getElementById("aiTitle").innerHTML = `${cfg.aiTitle} <span class="chip blue">交互状态原型</span>`;
+      document.getElementById("aiCopy").textContent = cfg.aiCopy;
+      document.getElementById("headActions").innerHTML = cfg.actions.map(([text, cls, modal]) =>
+        `<button class="btn ${cls}" data-modal="${modal}">${text}</button>`
+      ).join("");
+    }
+
+    function renderStateStrip() {
+      stateStrip.innerHTML = states.map(([key, label, note]) => {
+        const mapped = statusMap[key][currentRole];
+        return `<button class="state-card ${key === currentStatus ? "active" : ""}" data-status="${key}">
+          <strong>${mapped}</strong><span>${key}<br>${note}</span>
+        </button>`;
+      }).join("");
+    }
+
+    function renderTaskArea() {
+      const cfg = roleConfig[currentRole];
+      const visible = seedTasks.filter(task => isTaskVisibleForRole(task, currentRole));
+      const byStatus = visible.filter(task => currentStatus === "all" || task.status === currentStatus);
+      const rows = byStatus.length ? byStatus : visible.filter(task => task.status === seedTasks.find(t => t.id === currentTaskId)?.status);
+
+      document.getElementById("dateTabs").innerHTML = ["06-01 今天", "06-02", "06-03", "全部状态"].map((tab, index) =>
+        `<button class="tab ${index === 0 ? "active" : ""}" data-tab="${tab}">${tab}</button>`
+      ).join("");
+
+      if (cfg.tableType === "provider") {
+        renderProviderTable(rows);
+      } else if (cfg.tableType === "platform") {
+        renderPlatformTable(rows);
+      } else {
+        renderPublisherTable(rows);
+      }
+    }
+
+    function renderPublisherTable(rows) {
+      document.getElementById("tableWrap").innerHTML = `
+        <h2 style="margin-bottom:16px">06-01（星期一） <span class="small-note">共 ${rows.length} 个任务</span></h2>
+        <table class="table">
+          <thead><tr><th style="width:82px">优先级</th><th style="width:96px">类型</th><th>任务标题</th><th style="width:120px">状态</th><th style="width:100px">预算</th><th style="width:150px">接单方/操作</th></tr></thead>
+          <tbody>${rows.map(task => `
+            <tr class="${task.id === currentTaskId ? "active" : ""}" data-task="${task.id}">
+              <td><span class="priority ${task.priority === "P0" ? "" : "p1"}">${task.priority}</span></td>
+              <td>${task.type}</td>
+              <td class="title-cell">${task.title}</td>
+              <td><span class="chip ${statusMap[task.status].chip}">${statusMap[task.status].publisher}</span></td>
+              <td>${task.budget}</td>
+              <td>${publisherRowAction(task)}</td>
+            </tr>`).join("")}</tbody>
+        </table>`;
+    }
+
+    function renderProviderTable(rows) {
+      document.getElementById("tableWrap").innerHTML = `
+        <h2 style="margin-bottom:16px">推荐任务 / 进行中的订单 <span class="small-note">按钮按定价方式和状态互斥</span></h2>
+        <table class="table">
+          <thead><tr><th style="width:92px">类型</th><th style="width:92px">行业</th><th>需求</th><th style="width:100px">预算</th><th style="width:120px">状态</th><th style="width:130px">操作</th></tr></thead>
+          <tbody>${rows.map(task => `
+            <tr class="${task.id === currentTaskId ? "active" : ""}" data-task="${task.id}">
+              <td><span class="chip blue">${task.type}</span></td>
+              <td>${task.industry}</td>
+              <td class="title-cell">${task.title}<br><span class="small-note">${task.project} · ${task.due}</span></td>
+              <td>${task.budget}</td>
+              <td><span class="chip ${statusMap[task.status].chip}">${statusMap[task.status].provider}</span></td>
+              <td>${providerRowAction(task)}</td>
+            </tr>`).join("")}</tbody>
+        </table>`;
+    }
+
+    function renderPlatformTable(rows) {
+      const total = { open: 68, delivering: 128, submitted: 41, revision: 9 };
+      const sum = Object.values(total).reduce((a, b) => a + b, 0);
+      document.getElementById("tableWrap").innerHTML = `
+        <div class="actions" style="margin-bottom:16px">
+          <span class="chip green">待接单 ${total.open}</span>
+          <span class="chip blue">交付中 ${total.delivering}</span>
+          <span class="chip orange">待验收 ${total.submitted}</span>
+          <span class="chip orange">返修中 ${total.revision}</span>
+          <span class="chip blue">进行中合计 ${sum}</span>
+          <span class="chip red">争议中 7</span>
+        </div>
+        <table class="table">
+          <thead><tr><th style="width:86px">订单ID</th><th>项目</th><th style="width:120px">发布方</th><th style="width:120px">接单方</th><th style="width:120px">状态</th><th style="width:100px">金额</th><th style="width:120px">操作</th></tr></thead>
+          <tbody>${rows.map(task => `
+            <tr class="${task.id === currentTaskId ? "active" : ""}" data-task="${task.id}">
+              <td>${task.id}</td>
+              <td class="title-cell">${task.project}<br><span class="small-note">${task.title}</span></td>
+              <td>南京口腔诊所</td>
+              <td>${task.provider}</td>
+              <td><span class="chip ${statusMap[task.status].chip}">${statusMap[task.status].platform}</span></td>
+              <td>${task.budget}</td>
+              <td>${platformRowAction(task)}</td>
+            </tr>`).join("")}</tbody>
+        </table>`;
+    }
+
+    function renderKanban() {
+      const visible = seedTasks.filter(task => isTaskVisibleForRole(task, currentRole));
+      const displayStates = ["open", "quoted", "delivering", "submitted", "revision", "completed", "dispute"];
+      document.getElementById("kanban").innerHTML = displayStates.map(status => {
+        const tasks = visible.filter(task => task.status === status);
+        return `<div class="kanban-col">
+          <div class="kanban-title"><span>${statusMap[status][currentRole]}</span><span>${tasks.length}</span></div>
+          ${tasks.length ? tasks.map(task => `
+            <div class="mini-card ${task.id === currentTaskId ? "active" : ""}" data-task="${task.id}">
+              <b>${task.title}</b><br>
+              <span class="small-note">${task.type} · ${task.budget} · ${task.due}</span>
+            </div>`).join("") : `<div class="small-note">暂无</div>`}
+        </div>`;
+      }).join("");
+    }
+
+    function renderDetail() {
+      const task = seedTasks.find(t => t.id === currentTaskId) || seedTasks[0];
+      const roleLabel = statusMap[task.status][currentRole];
+      detailPanel.innerHTML = `
+        <h2>${currentRole === "platform" ? "订单详情" : "任务详情"}</h2>
+        <div class="detail-head">
+          <span class="priority ${task.priority === "P0" ? "" : "p1"}">${task.priority}</span>
+          <div class="detail-title">${task.title}</div>
+        </div>
+        <p>状态：<span class="chip ${statusMap[task.status].chip}">${roleLabel}</span>　预算：${task.budget}</p>
+        <p class="small-note">项目：${task.project}　接单方：${task.provider}　截止：${task.due}</p>
+        <div class="divider"></div>
+        <div class="section-title">${currentRole === "platform" ? "订单说明" : "任务描述"}</div>
+        <p>${task.desc}</p>
+        <div class="divider"></div>
+        <div class="section-title">验收标准</div>
+        <p>${task.acceptance.map(item => `✓ ${item}`).join("<br>")}</p>
+        <div class="divider"></div>
+        <div class="section-title">下一步操作</div>
+        <div class="detail-actions ${detailActions(task).length === 1 ? "single" : ""}">
+          ${detailActions(task).map(action => `<button class="btn ${action.cls}" data-action="${action.key}">${action.text}</button>`).join("")}
+        </div>
+        <p class="small-note" style="margin-top:18px">${detailRuleText(task)}</p>
+      `;
+    }
+
+    function detailActions(task) {
+      if (currentRole === "publisher") {
+        const map = {
+          draft: [["发布任务", "", "publish"], ["编辑草稿", "secondary", "task"]],
+          open: [["撤回任务", "secondary", "cancel"], ["编辑任务", "secondary", "task"]],
+          quoted: [["选择接单方", "", "choose"], ["拒绝报价", "secondary", "rejectQuote"]],
+          assigned: [["查看接单方", "", "provider"], ["申请取消", "secondary", "cancel"]],
+          delivering: [["看进度", "", "progress"], ["沟通", "secondary", "chat"]],
+          submitted: [["验收任务", "", "approve"], ["返回修改", "secondary", "revision"]],
+          revision: [["查看返修进度", "", "progress"], ["申请平台介入", "secondary", "dispute"]],
+          accepted: [["评价服务商", "", "review"], ["项目复盘", "secondary", "report"]],
+          settlement: [["查看结算", "", "settlement"]],
+          completed: [["复制任务", "", "copy"], ["复购服务商", "secondary", "repurchase"]],
+          cancelled: [["复制任务", "", "copy"]],
+          dispute: [["补充证据", "", "evidence"], ["查看进度", "secondary", "progress"]]
+        };
+        return toActions(map[task.status]);
+      }
+
+      if (currentRole === "provider") {
+        if (task.status === "open" && task.pricing === "fixed") return toActions([["立即接单", "", "accept"]]);
+        if (task.status === "open" && task.pricing === "quote") return toActions([["提交报价", "", "quote"]]);
+        const map = {
+          quoted: [["修改报价", "", "quote"], ["撤回报价", "secondary", "withdrawQuote"]],
+          assigned: [["开始制作", "", "start"]],
+          delivering: [["提交交付物", "", "deliver"], ["查看需求", "secondary", "requirement"]],
+          submitted: [["查看提交记录", "", "deliveryRecord"]],
+          revision: [["继续修改", "", "deliver"], ["查看返修意见", "secondary", "revisionNote"]],
+          accepted: [["查看评价", "", "review"]],
+          settlement: [["查看结算", "", "settlement"]],
+          completed: [["查看订单", "", "order"]],
+          cancelled: [["查看原因", "", "reason"]],
+          dispute: [["补充证据", "", "evidence"], ["查看进度", "secondary", "progress"]],
+          draft: [["不可见状态", "secondary", "noop"]]
+        };
+        return toActions(map[task.status] || [["查看", "", "order"]]);
+      }
+
+      const map = {
+        draft: [["查看草稿", "", "order"]],
+        open: [["查看订单", "", "order"], ["下架任务", "secondary", "cancel"]],
+        quoted: [["查看报价", "", "choose"]],
+        assigned: [["查看分配", "", "order"]],
+        delivering: [["提醒交付", "", "remind"], ["查看", "secondary", "order"]],
+        submitted: [["抽检", "", "inspect"], ["查看", "secondary", "order"]],
+        revision: [["提醒返修", "", "remind"], ["查看", "secondary", "order"]],
+        accepted: [["进入结算", "", "settlement"]],
+        settlement: [["打款", "", "pay"], ["冻结", "secondary", "freeze"]],
+        completed: [["查看", "", "order"]],
+        cancelled: [["查看", "", "order"]],
+        dispute: [["继续处理", "", "dispute"], ["查看进度", "secondary", "progress"]]
+      };
+      return toActions(map[task.status]);
+    }
+
+    function toActions(items) {
+      return items.map(([text, cls, key]) => ({ text, cls, key }));
+    }
+
+    function publisherRowAction(task) {
+      const action = detailActions(task)[0];
+      return `<button class="btn ${action.cls}" style="height:32px;min-width:62px;padding:0 12px" data-action="${action.key}">${action.text}</button>`;
+    }
+
+    function providerRowAction(task) {
+      const action = detailActions(task)[0];
+      return `<button class="btn ${action.cls}" style="height:32px;min-width:72px;padding:0 12px" data-action="${action.key}">${action.text}</button>`;
+    }
+
+    function platformRowAction(task) {
+      const action = detailActions(task)[0];
+      return `<button class="btn ${action.cls}" style="height:32px;min-width:72px;padding:0 12px" data-action="${action.key}">${action.text}</button>`;
+    }
+
+    function detailRuleText(task) {
+      if (currentRole === "provider" && task.status === "open") {
+        return task.pricing === "fixed"
+          ? "该任务为一口价任务，仅显示“立即接单”，不显示“提交报价”。"
+          : "该任务为报价型任务，仅显示“提交报价”，不显示“立即接单”。";
+      }
+      if (currentRole === "publisher" && task.status === "open") return "待接单任务在发布端只能撤回或编辑，不能选人。";
+      if (task.status === "submitted") return "交付物已提交，发布端下一步只能验收通过或返回修改。";
+      if (task.status === "dispute") return "平台已介入，操作文案必须区分“继续处理”和“查看进度”。";
+      return "当前按钮根据统一状态机生成，三端文案不同但底层状态一致。";
+    }
+
+    function isTaskVisibleForRole(task, role) {
+      if (role === "provider" && task.status === "draft") return false;
+      return true;
+    }
+
+    function handleGlobalClick(event) {
+      const statusBtn = event.target.closest("[data-status]");
+      if (statusBtn) {
+        currentStatus = statusBtn.dataset.status;
+        const matched = seedTasks.find(task => task.status === currentStatus && isTaskVisibleForRole(task, currentRole));
+        if (matched) currentTaskId = matched.id;
+        render();
+        return;
+      }
+
+      const taskNode = event.target.closest("[data-task]");
+      if (taskNode) {
+        currentTaskId = taskNode.dataset.task;
+        currentStatus = seedTasks.find(task => task.id === currentTaskId).status;
+        render();
+        return;
+      }
+
+      const modalBtn = event.target.closest("[data-modal]");
+      if (modalBtn) {
+        openModal(modalBtn.dataset.modal);
+        return;
+      }
+
+      const actionBtn = event.target.closest("[data-action]");
+      if (actionBtn) {
+        handleAction(actionBtn.dataset.action);
+      }
+    }
+
+    function handleAction(action) {
+      const modalActions = ["task", "quote", "deliver", "approve", "revision", "choose", "dispute", "evidence", "settlement", "audit", "filter", "resource", "preference"];
+      if (modalActions.includes(action)) {
+        openModal(action);
+        return;
+      }
+      showToast(`已触发操作：${action}。此处为交互状态原型，正式开发需接入接口和状态机。`);
+    }
+
+    function openModal(type) {
+      const task = seedTasks.find(t => t.id === currentTaskId) || seedTasks[0];
+      const templates = {
+        ai: ["AI生成投放计划", aiPlanTemplate()],
+        plan: ["调整投放计划", planEditTemplate()],
+        reason: ["AI建议原因", reasonTemplate()],
+        task: ["新增/编辑任务", taskFormTemplate(task)],
+        quote: ["提交/修改报价", quoteTemplate(task)],
+        deliver: ["提交交付物", deliverTemplate(task)],
+        approve: ["验收任务", approveTemplate(task)],
+        revision: ["返回修改", revisionTemplate(task)],
+        choose: ["选择接单方", chooseTemplate(task)],
+        dispute: ["争议处理", disputeTemplate(task)],
+        evidence: ["补充证据", evidenceTemplate(task)],
+        settlement: ["结算信息", settlementTemplate(task)],
+        report: ["项目报告", reportTemplate()],
+        audit: ["入驻审核", auditTemplate()],
+        filter: ["订单筛选", filterTemplate()],
+        resource: ["资源管理", resourceTemplate()],
+        preference: ["接单偏好", preferenceTemplate()]
+      };
+      const [title, body] = templates[type] || ["操作", `<p>当前操作：${type}</p>`];
+      modalTitle.textContent = title;
+      modalBody.innerHTML = body;
+      modalBackdrop.classList.add("show");
+    }
+
+    function closeModal() {
+      modalBackdrop.classList.remove("show");
+    }
+
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2600);
+    }
+
+    function footerButtons(primary = "确认", secondary = "取消") {
+      return `<div class="actions" style="justify-content:flex-end;margin-top:22px">
+        <button class="btn secondary" onclick="document.getElementById('closeModal').click()">${secondary}</button>
+        <button class="btn" onclick="document.getElementById('closeModal').click();">${primary}</button>
+      </div>`;
+    }
+
+    function aiPlanTemplate() {
+      return `<div class="panel panel-pad" style="background:#f8fbff">
+        <h2>AI汇总报告</h2>
+        <p style="line-height:1.8">已生成 7 天 GEO 投放计划，共 8 个任务：软广 3、付费文章 2、网站优化 2、视频 1。建议先补本地口碑和官网 FAQ，再追加视频内容。</p>
+      </div>
+      <div class="form-grid" style="margin-top:18px">
+        <div class="field"><label>周期</label><input value="2026-06-01 至 2026-06-07"></div>
+        <div class="field"><label>预算</label><input value="¥5,000"></div>
+        <div class="field full"><label>后续动作建议</label><textarea>确认并创建任务草稿；手动调整预算；先发布 P0 软广和网站优化任务。</textarea></div>
+      </div>${footerButtons("确认并创建任务草稿", "继续调整")}`;
+    }
+
+    function planEditTemplate() {
+      return `<div class="form-grid">
+        <div class="field"><label>文章任务数量</label><input value="4"></div>
+        <div class="field"><label>网站任务数量</label><input value="2"></div>
+        <div class="field"><label>视频任务数量</label><input value="1"></div>
+        <div class="field"><label>预留预算</label><input value="¥700"></div>
+        <div class="field full"><label>调整要求</label><textarea>减少硬广比例，增加本地生活类软广和 FAQ 内容。</textarea></div>
+      </div>${footerButtons("重新生成计划", "取消")}`;
+    }
+
+    function reasonTemplate() {
+      return `<p style="line-height:1.9">当前项目缺少价格页、FAQ、第三方本地口碑内容。AI 建议优先发布软广，是因为本地口腔类 GEO 查询更依赖第三方经验内容和可引用页面。医疗内容存在合规风险，需要避免疗效承诺、绝对化价格和虚构案例。</p>${footerButtons("知道了", "关闭")}`;
+    }
+
+    function taskFormTemplate(task) {
+      return `<div class="form-grid">
+        <div class="field"><label>所属项目</label><input value="${task.project}"></div>
+        <div class="field"><label>任务类型</label><select><option>${task.type}</option><option>免费文章</option><option>付费文章</option><option>网站优化</option></select></div>
+        <div class="field full"><label>任务标题</label><input value="${task.title}"></div>
+        <div class="field"><label>预算</label><input value="${task.budget}"></div>
+        <div class="field"><label>定价方式</label><select><option>${task.pricing === "fixed" ? "一口价" : task.pricing === "quote" ? "报价型" : "免费"}</option><option>一口价</option><option>报价型</option><option>免费</option></select></div>
+        <div class="field full"><label>交付要求</label><textarea>${task.desc}</textarea></div>
+        <div class="field full"><label>允许谁接单</label><input value="已认证服务商、口腔/本地生活案例、评分 ≥4.5"></div>
+      </div>${footerButtons("发布任务", "保存草稿")}`;
+    }
+
+    function quoteTemplate(task) {
+      return `<div class="form-grid">
+        <div class="field"><label>任务</label><input value="${task.title}"></div>
+        <div class="field"><label>报价金额</label><input value="${task.budget.replace("¥", "")}"></div>
+        <div class="field"><label>交付周期</label><input value="3 天"></div>
+        <div class="field"><label>可提供资源</label><input value="本地生活号 / 官网优化案例"></div>
+        <div class="field full"><label>报价说明</label><textarea>可按验收标准提交链接、截图和源文件，支持一次免费返修。</textarea></div>
+      </div>${footerButtons("提交报价", "取消")}`;
+    }
+
+    function deliverTemplate(task) {
+      return `<div class="form-grid">
+        <div class="field full"><label>交付链接</label><input value="https://example.com/deliverable/${task.id}"></div>
+        <div class="field"><label>截图</label><input value="已上传 3 张"></div>
+        <div class="field"><label>源文件</label><input value="article-final.docx"></div>
+        <div class="field full"><label>交付说明</label><textarea>已按要求发布，链接可访问，截图和原文文件已上传。</textarea></div>
+      </div>${footerButtons("提交交付物", "取消")}`;
+    }
+
+    function approveTemplate(task) {
+      return `<p>确认验收「${task.title}」后，任务将进入已验收/结算中状态。</p>
+      <div class="field full" style="margin-top:16px"><label>验收备注</label><textarea>链接可访问，内容符合验收标准。</textarea></div>${footerButtons("验收通过", "返回")}`;
+    }
+
+    function revisionTemplate(task) {
+      return `<div class="field full"><label>返修原因</label><textarea>请补充品牌资质说明，并减少绝对化价格表达。</textarea></div>
+      <div class="field full" style="margin-top:14px"><label>重新提交截止时间</label><input value="明天 18:00"></div>${footerButtons("返回修改", "取消")}`;
+    }
+
+    function chooseTemplate(task) {
+      return `<table class="table"><thead><tr><th>服务商</th><th>报价</th><th>周期</th><th>评分</th><th>操作</th></tr></thead>
+      <tbody><tr><td>XX传媒</td><td>¥1,200</td><td>2天</td><td>4.8</td><td><button class="btn" style="height:32px">选择</button></td></tr>
+      <tr><td>知乎医疗号</td><td>¥1,500</td><td>1天</td><td>4.9</td><td><button class="btn secondary" style="height:32px">查看</button></td></tr></tbody></table>${footerButtons("确认选择", "取消")}`;
+    }
+
+    function disputeTemplate(task) {
+      return `<div class="form-grid">
+        <div class="field"><label>争议原因</label><select><option>延期交付</option><option>链接不可访问</option><option>内容不符合要求</option></select></div>
+        <div class="field"><label>当前状态</label><input value="客服介入中"></div>
+        <div class="field full"><label>处理记录</label><textarea>服务商已超时 18 小时，发布端要求取消或赔付，平台客服继续跟进。</textarea></div>
+      </div>${footerButtons("继续处理", "查看进度")}`;
+    }
+
+    function evidenceTemplate(task) {
+      return `<div class="field full"><label>证据说明</label><textarea>补充聊天记录、交付截图、链接访问截图。</textarea></div>
+      <div class="field full" style="margin-top:14px"><label>附件</label><input value="evidence.zip"></div>${footerButtons("提交证据", "取消")}`;
+    }
+
+    function settlementTemplate(task) {
+      return `<p>任务金额：${task.budget}</p><p>平台佣金：10%</p><p>结算状态：待平台确认</p>${footerButtons("确认结算", "关闭")}`;
+    }
+
+    function reportTemplate() {
+      return `<p style="line-height:1.9">项目已完成 8 个任务，待验收 1 个，返修 1 个。下一轮建议补充本地问答、价格页结构化数据和 2 条短视频内容。</p>${footerButtons("导出报告", "关闭")}`;
+    }
+
+    function auditTemplate() {
+      return `<table class="table"><thead><tr><th>类型</th><th>名称</th><th>申请身份</th><th>行业</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody><tr><td>接单端</td><td>XX传媒</td><td>媒体号主</td><td>本地生活</td><td><span class="chip orange">待审核</span></td><td><button class="btn" style="height:32px">审核</button></td></tr>
+      <tr><td>接单端</td><td>YY建站</td><td>技术团队</td><td>全行业</td><td><span class="chip orange">待审核</span></td><td><button class="btn" style="height:32px">审核</button></td></tr></tbody></table>${footerButtons("批量通过", "关闭")}`;
+    }
+
+    function filterTemplate() {
+      return `<div class="form-grid">
+        <div class="field"><label>状态</label><select><option>全部</option><option>待接单</option><option>交付中</option><option>待验收</option><option>争议中</option></select></div>
+        <div class="field"><label>行业</label><select><option>全部</option><option>口腔</option><option>SaaS</option><option>本地生活</option></select></div>
+        <div class="field"><label>金额区间</label><input value="500-5000"></div>
+        <div class="field"><label>是否超期</label><select><option>全部</option><option>只看超期</option></select></div>
+      </div>${footerButtons("应用筛选", "重置")}`;
+    }
+
+    function resourceTemplate() {
+      return `<div class="form-grid">
+        <div class="field"><label>资源类型</label><select><option>媒体账号</option><option>网站案例</option><option>达人号</option></select></div>
+        <div class="field"><label>可接任务</label><input value="软广、付费文章、网站优化"></div>
+        <div class="field full"><label>资源说明</label><textarea>本地生活类账号，适合口腔、餐饮、教育软广发布。</textarea></div>
+      </div>${footerButtons("保存资源", "取消")}`;
+    }
+
+    function preferenceTemplate() {
+      return `<div class="form-grid">
+        <div class="field"><label>最低预算</label><input value="¥300"></div>
+        <div class="field"><label>最快周期</label><input value="24 小时"></div>
+        <div class="field full"><label>不接内容</label><textarea>不接医疗疗效承诺、金融收益承诺、无资质硬广。</textarea></div>
+      </div>${footerButtons("保存偏好", "取消")}`;
+    }
+
+    init();
+  </script>
+</body>
+</html>

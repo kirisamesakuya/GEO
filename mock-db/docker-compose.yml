@@ -1,0 +1,24 @@
+# 仅 PostgreSQL；API 建议本机运行：cd mock-db && npm run dev
+services:
+  mock-db:
+    image: postgres:16-alpine
+    container_name: geo-mock-postgres
+    environment:
+      POSTGRES_USER: geo_mock
+      POSTGRES_PASSWORD: geo_mock_secret
+      POSTGRES_DB: geo_mock
+    ports:
+      - "5433:5432"
+    volumes:
+      - geo_mock_pgdata:/var/lib/postgresql/data
+      - ./sql/01-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./sql/02-seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - ./sql/04-platform-config.sql:/docker-entrypoint-initdb.d/04-platform-config.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U geo_mock -d geo_mock"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  geo_mock_pgdata:

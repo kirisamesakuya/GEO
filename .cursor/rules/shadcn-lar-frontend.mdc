@@ -1,0 +1,18 @@
+---
+description: GEO 前端须遵循 shadcn-lar（Laravel + Inertia + shadcn/ui）约定
+globs: resources/**/*.{tsx,ts,css},Modules/**/resources/js/**/*.{tsx,ts}
+alwaysApply: false
+---
+
+# shadcn-lar 前端规范
+
+实现或修改前端时：
+
+1. **先读**项目技能 `.cursor/skills/shadcn-lar/SKILL.md`（及 `reference/`）
+2. **视觉**遵循 `docs/UI设计规范.md`，技术栈对齐 [shadcn-lar](https://github.com/binjuhor/shadcn-lar)
+3. **栈**：Laravel + Inertia.js + React + TypeScript + shadcn/ui + Tailwind；勿引入 MUI / 独立 React Router
+4. **页面**：`resources/js/pages/` 或 `Modules/{Module}/resources/js/pages/`；模块路由用 `Module::path` 语法
+5. **组件**：UI 原语在 `@/components/ui`；复用 `layouts/app-layout` 的 Sidebar/Header
+6. **表单/表格**：Inertia `useForm` 或 RHF+Zod + shadcn Form；列表参考上游 Data Table 模式
+
+新建 shadcn 组件：`pnpm dlx shadcn@latest add <name>`，保持与 `components.json` 一致。

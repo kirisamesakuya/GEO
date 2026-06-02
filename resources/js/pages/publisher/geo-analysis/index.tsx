@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { estimateAnalysisCostYuan } from '@/lib/geo-analysis-pricing'
+import { formatCurrency } from '@/lib/utils'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -72,13 +74,11 @@ export default function PublisherGeoAnalysisPage() {
     activeBrands,
     geoAnalyses,
     computeBalance,
-    premiumUnlocked,
     defaultPlatforms,
-    premiumPlatforms,
     startGeoAnalysis,
-    externalRechargeUrl,
   } = useMvpData()
   const [brandId, setBrandId] = useState(params.get('brandId') ?? activeBrands[0]?.id ?? '')
+  const seedKeywords = params.get('seedKeywords') ?? ''
   const [projectId, setProjectId] = useState<string>('none')
   const [selected, setSelected] = useState<string[]>([])
   const [message, setMessage] = useState('')
@@ -90,14 +90,12 @@ export default function PublisherGeoAnalysisPage() {
   }, [defaultPlatforms, selected.length])
 
   const estimatedCost = useMemo(() => {
-    const premiumCount = selected.filter((id) =>
-      premiumPlatforms.some((p) => p.id === id),
-    ).length
-    return premiumCount > 0 ? 1 + premiumCount : selected.length > 0 ? 1 : 0
-  }, [selected, premiumPlatforms])
+    if (selected.length === 0) return 0
+    return estimateAnalysisCostYuan(selected, [])
+  }, [selected])
 
   const platformName = (id: string) =>
-    [...defaultPlatforms, ...premiumPlatforms].find((p) => p.id === id)?.name ?? id
+    defaultPlatforms.find((p) => p.id === id)?.name ?? id
 
   const runAnalysis = async () => {
     setMessage('')
@@ -130,20 +128,21 @@ export default function PublisherGeoAnalysisPage() {
       <div>
         <h1 className="text-2xl font-bold">GEO 分析</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          选择要探测的 AI 平台；注册赠送的算力默认覆盖 6 个平台，增值平台需充值后选用
+          选择要探测的 AI 平台；注册赠送的算力默认覆盖国内 6 个平台
         </p>
+        {seedKeywords && (
+          <p className="mt-3 text-sm text-primary/90">
+            已带入关键词：{decodeURIComponent(seedKeywords)}
+          </p>
+        )}
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle>发起分析</CardTitle>
           <p className="text-sm text-muted-foreground">
-            剩余算力：<span className="font-semibold text-foreground">{computeBalance}</span> 次
-            {!premiumUnlocked && (
-              <span className="ml-2 text-amber-700">
-                · 免费额度仅可选下方默认 6 平台
-              </span>
-            )}
+            分析算力余额：
+            <span className="font-semibold text-foreground">{formatCurrency(computeBalance)}</span>
           </p>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -189,7 +188,7 @@ export default function PublisherGeoAnalysisPage() {
               </Button>
             </div>
             <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">默认包（注册赠送 1 次算力可用）</p>
+              <p className="text-xs text-muted-foreground">默认 6 平台完整分析按 ¥48 计费（Agent云 扣费）</p>
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {defaultPlatforms.map((p) => (
                   <PlatformCheckbox
@@ -202,30 +201,6 @@ export default function PublisherGeoAnalysisPage() {
                 ))}
               </div>
             </div>
-            <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">
-                增值平台（每选 1 个额外消耗 1 次算力，需充值解锁）
-              </p>
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {premiumPlatforms.map((p) => (
-                  <PlatformCheckbox
-                    key={p.id}
-                    platform={p}
-                    checked={selected.includes(p.id)}
-                    disabled={!premiumUnlocked}
-                    onChange={(on) => togglePlatform(p.id, on)}
-                  />
-                ))}
-              </div>
-              {!premiumUnlocked && (
-                <p className="text-xs text-amber-700">
-                  充值后可勾选 ChatGPT、Claude 等增值平台。
-                  <Link to="/publisher/compute" className="ml-1 text-primary hover:underline">
-                    前往算力账户
-                  </Link>
-                </p>
-              )}
-            </div>
             <p className="text-sm">
               已选 {selected.length} 个平台
               {selected.length > 0 && (
@@ -235,7 +210,7 @@ export default function PublisherGeoAnalysisPage() {
               )}
               {estimatedCost > 0 && (
                 <span className="ml-2 font-medium text-primary">
-                  预计消耗 {estimatedCost} 次算力
+                  预计消耗 {formatCurrency(estimatedCost)}
                 </span>
               )}
             </p>
@@ -251,9 +226,7 @@ export default function PublisherGeoAnalysisPage() {
             </Button>
             {computeBalance < estimatedCost && (
               <Button variant="outline" asChild>
-                <a href={externalRechargeUrl} target="_blank" rel="noreferrer">
-                  算力不足 · 去充值
-                </a>
+                <Link to="/publisher/account?tab=analysis">算力不足 · 去充值</Link>
               </Button>
             )}
           </div>

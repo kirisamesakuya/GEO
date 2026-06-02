@@ -12,6 +12,18 @@ export function taskTypeLabel(type: string) {
   return TASK_TYPE_LABELS[type] ?? type
 }
 
+function mapDate(value: unknown): string {
+  if (!value) return ''
+  if (value instanceof Date) {
+    const y = value.getFullYear()
+    const m = String(value.getMonth() + 1).padStart(2, '0')
+    const d = String(value.getDate()).padStart(2, '0')
+    return `${y}-${m}-${d}`
+  }
+  const text = String(value)
+  return text.includes('T') ? text.slice(0, 10) : text
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function mapBrand(row: any, hasProjects = false) {
   return {
@@ -22,6 +34,7 @@ export function mapBrand(row: any, hasProjects = false) {
     businessDescription: row.business_description,
     competitors: row.competitors ?? undefined,
     keywords: row.keywords ?? undefined,
+    website: row.website ?? undefined,
     status: row.status,
     hasProjects,
   }
@@ -46,6 +59,7 @@ export function mapGeoAnalysis(row: any) {
     platformResults: row.platform_results ?? [],
     targetPlatforms: row.target_platforms ?? [],
     errorMessage: row.error_message ?? undefined,
+    downloadedAt: row.downloaded_at ? String(row.downloaded_at) : undefined,
   }
 }
 
@@ -57,8 +71,8 @@ export function mapProject(row: any) {
     brandId: row.brand_id,
     industry: row.industry,
     city: row.city,
-    startDate: row.start_date,
-    endDate: row.end_date,
+    startDate: mapDate(row.start_date),
+    endDate: row.end_date ? mapDate(row.end_date) : undefined,
     totalBudget: Number(row.total_budget),
     frozenBudget: Number(row.frozen_budget),
     spentBudget: Number(row.spent_budget),
@@ -71,16 +85,19 @@ export function mapProject(row: any) {
 export function mapTask(row: any, deliverables: unknown[] = []) {
   return {
     id: row.id,
-    projectId: row.project_id,
-    projectName: row.project_name,
+    brandId: row.brand_id,
+    brandName: row.brand_name,
+    projectId: row.project_id ?? undefined,
+    projectName: row.project_name ?? undefined,
     type: row.type,
     typeLabel: taskTypeLabel(row.type),
     title: row.title,
     description: row.description,
     budget: Number(row.budget),
     pricingMode: row.pricing_mode,
-    dueDate: row.due_date,
-    scheduledDate: row.scheduled_date,
+    dueDate: mapDate(row.due_date),
+    scheduledDate: mapDate(row.scheduled_date),
+    createdAt: row.created_at ? mapDate(row.created_at) : undefined,
     priority: row.priority,
     status: row.status,
     assigneeName: row.assignee_name ?? undefined,
@@ -90,6 +107,7 @@ export function mapTask(row: any, deliverables: unknown[] = []) {
     publisherName: row.publisher_name,
     deliverables,
     geoAnalysisId: row.geo_analysis_id ?? undefined,
+    revisionReason: row.revision_reason ?? undefined,
     disputeReason: row.dispute_reason ?? undefined,
   }
 }

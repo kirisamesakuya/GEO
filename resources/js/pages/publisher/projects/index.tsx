@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, formatProjectPeriod } from '@/lib/utils'
 import { useMockDb } from '@/contexts/mock-db-context'
 
 export default function PublisherProjectsPage() {
@@ -11,10 +11,23 @@ export default function PublisherProjectsPage() {
   if (loading) return <p className="text-muted-foreground">加载项目…</p>
   return (
     <div className="space-y-6">
+      <Card className="border-muted bg-muted/30">
+        <CardContent className="pt-6 text-sm text-muted-foreground">
+          v1.2 起投放以「品牌 + 任务/订单」为主路径。项目工作台保留用于历史数据与 AI 投放计划，新任务请从
+          <Link to="/publisher/create" className="mx-1 text-primary hover:underline">
+            创建任务/订单
+          </Link>
+          或
+          <Link to="/publisher/tasks" className="mx-1 text-primary hover:underline">
+            任务订单
+          </Link>
+          发起。
+        </CardContent>
+      </Card>
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">我的项目</h1>
-          <p className="text-muted-foreground">按项目推进投放，查看预算与待办</p>
+          <h1 className="text-2xl font-bold">历史项目</h1>
+          <p className="text-muted-foreground">查看历史项目预算与 AI 计划（非必经路径）</p>
         </div>
         <Button asChild>
           <Link to="/publisher/projects/create">
@@ -38,7 +51,7 @@ export default function PublisherProjectsPage() {
                 </Badge>
               </div>
               <p className="text-sm text-muted-foreground">
-                {p.industry} · {p.city} · {p.startDate} 至 {p.endDate}
+                {p.industry} · {p.city} · {formatProjectPeriod(p.startDate, p.endDate)}
               </p>
             </CardHeader>
             <CardContent className="grid grid-cols-3 gap-2 text-sm">

@@ -3,6 +3,9 @@ dist
 .env
 .env.*
 !.env.example
+mock-db/.env
+mock-db/.env.local
+**/secrets/
 vendor
 .phpunit.result.cache
 storage/*.key

@@ -113,7 +113,7 @@ export function MvpDataProvider({ children }: { children: ReactNode }) {
   }, [syncFromApi, refetch])
 
   const mockRecharge = useCallback(
-    async (amount = 5) => {
+    async (amount = 500) => {
       await api.post('/compute/mock-recharge', { amount })
       trackEvent('recharge_click', { amount })
       await syncFromApi()

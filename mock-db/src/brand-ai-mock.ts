@@ -65,11 +65,13 @@ const KEYWORD_TEMPLATES: Array<{
 
 export function citiesForIndustry(industry: string): string[] {
   const key = Object.keys(CITIES_BY_INDUSTRY).find((k) => industry.includes(k) || k.includes(industry))
-  if (key) return CITIES_BY_INDUSTRY[key]
-  if (/口腔|医美/.test(industry)) return CITIES_BY_INDUSTRY['医美/口腔']
-  if (/教育/.test(industry)) return CITIES_BY_INDUSTRY['教育']
-  if (/SaaS|企业/.test(industry)) return CITIES_BY_INDUSTRY['企业服务/SaaS']
-  return ALL_CITIES
+  let list: string[]
+  if (key) list = [...CITIES_BY_INDUSTRY[key]]
+  else if (/口腔|医美/.test(industry)) list = [...CITIES_BY_INDUSTRY['医美/口腔']]
+  else if (/教育/.test(industry)) list = [...CITIES_BY_INDUSTRY['教育']]
+  else if (/SaaS|企业/.test(industry)) list = [...CITIES_BY_INDUSTRY['企业服务/SaaS']]
+  else list = [...ALL_CITIES]
+  return [...new Set(['南京', '杭州', ...list])]
 }
 
 export function suggestBrandFields(input: {

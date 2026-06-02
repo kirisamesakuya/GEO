@@ -12,7 +12,9 @@ import { useAuth } from '@/contexts/auth-context'
 import type {
   OnboardingApplication,
   PlatformDashboard,
+  PlatformPublisherAccount,
   Project,
+  PublisherWalletSummary,
   Quote,
   Task,
   User,
@@ -30,6 +32,8 @@ interface MockDbContextValue {
   onboarding: OnboardingApplication[]
   dashboard: PlatformDashboard
   publishers: User[]
+  publisherWallet?: PublisherWalletSummary
+  publisherAccounts: PlatformPublisherAccount[]
   refetch: () => Promise<void>
   getProject: (id: string) => Project | undefined
   getTask: (id: string) => Task | undefined
@@ -94,7 +98,7 @@ export function MockDbProvider({ children }: { children: ReactNode }) {
       apiOnline,
       error,
       externalRechargeUrl:
-        snapshot?.config?.external_recharge_url ?? 'https://example.com/compute-recharge',
+        snapshot?.config?.external_recharge_url ?? 'https://www.agentsyun.com/hub/wallet',
       projects,
       tasks,
       marketTasks,
@@ -102,6 +106,8 @@ export function MockDbProvider({ children }: { children: ReactNode }) {
       onboarding: snapshot?.onboarding ?? [],
       dashboard: snapshot?.dashboard ?? emptyDashboard,
       publishers: snapshot?.publishers ?? [],
+      publisherWallet: snapshot?.wallet,
+      publisherAccounts: snapshot?.publisherAccounts ?? [],
       refetch: load,
       getProject: (id) => projects.find((p) => p.id === id),
       getTask: (id) => tasks.find((t) => t.id === id) ?? marketTasks.find((t) => t.id === id),

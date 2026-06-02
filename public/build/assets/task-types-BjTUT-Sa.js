@@ -1,1 +1,0 @@
-const l=[{value:"free_article",label:"免费文章"},{value:"paid_article",label:"付费文章"},{value:"soft_ad",label:"软广"},{value:"hard_ad",label:"硬广"},{value:"video",label:"视频制作/发布"},{value:"qa",label:"问答任务"},{value:"faq",label:"官网 FAQ"}],a=[{value:"free",label:"免费"},{value:"fixed",label:"一口价"},{value:"quote",label:"报价型"}];export{l as M,a as P};

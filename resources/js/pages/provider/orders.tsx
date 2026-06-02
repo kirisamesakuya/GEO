@@ -14,11 +14,12 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { StatusBadge } from '@/components/geo/status-badge'
+import { RevisionBanner } from '@/components/geo/revision-banner'
 import {
   ProviderOrderActionButtons,
   providerOrderStatuses,
 } from '@/components/geo/task-action-buttons'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, formatDate } from '@/lib/utils'
 import { useMockDb } from '@/contexts/mock-db-context'
 import { demoApi } from '@/api/demo-actions'
 import { trackEvent } from '@/lib/analytics'
@@ -37,6 +38,9 @@ export default function ProviderOrdersPage() {
 
   const openDeliverForm = (task: Task) => {
     setDeliverTask(task)
+    if (task.status === 'revision') {
+      setNote('已按商家返修要求修改并重新提交，请验收。')
+    }
     setTimeout(() => deliverFormRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
   }
 
@@ -67,8 +71,13 @@ export default function ProviderOrdersPage() {
         note,
       })
       await refetch()
+      const wasRevision = deliverTask.status === 'revision'
       setDeliverTask(null)
-      alert('交付物已提交，等待商家验收')
+      alert(
+        wasRevision
+          ? '返修版交付物已提交，任务已回到「待验收」，请等待商家验收'
+          : '交付物已提交，等待商家验收',
+      )
     } catch (e) {
       alert(e instanceof Error ? e.message : '提交失败')
     } finally {
@@ -106,9 +115,9 @@ export default function ProviderOrdersPage() {
               ) : (
                 myOrders.map((t) => (
                   <TableRow key={t.id}>
-                    <TableCell>{t.projectName}</TableCell>
+                    <TableCell>{t.brandName}</TableCell>
                     <TableCell className="font-medium">{t.title}</TableCell>
-                    <TableCell>{t.dueDate}</TableCell>
+                    <TableCell>{formatDate(t.dueDate)}</TableCell>
                     <TableCell>{formatCurrency(t.budget)}</TableCell>
                     <TableCell>
                       <StatusBadge status={t.status} role="provider" />
@@ -132,11 +141,21 @@ export default function ProviderOrdersPage() {
       {deliverTask && (
         <Card ref={deliverFormRef}>
           <CardHeader>
-            <CardTitle className="text-base">提交交付物 · {deliverTask.title}</CardTitle>
+            <CardTitle className="text-base">
+              {deliverTask.status === 'revision' ? '提交返修交付物' : '提交交付物'} ·{' '}
+              {deliverTask.title}
+            </CardTitle>
             <p className="text-xs text-muted-foreground">
-              状态：{deliverTask.status} · 提交后商家可在验收页通过
+              {deliverTask.status === 'revision'
+                ? '提交后任务变为「待验收」，商家将重新验收'
+                : '提交后商家可在验收页通过'}
             </p>
           </CardHeader>
+          {deliverTask.status === 'revision' && deliverTask.revisionReason && (
+            <CardContent className="pt-0">
+              <RevisionBanner reason={deliverTask.revisionReason} role="provider" />
+            </CardContent>
+          )}
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label>发布链接</Label>

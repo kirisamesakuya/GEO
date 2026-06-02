@@ -27,8 +27,59 @@ const ALLOWED: Record<TaskStatus, TaskStatus[]> = {
   dispute: ['accepted', 'revision', 'cancelled', 'completed'],
 }
 
+const FROZEN_STATUSES: TaskStatus[] = [
+  'open',
+  'quoted',
+  'assigned',
+  'delivering',
+  'submitted',
+  'revision',
+  'dispute',
+]
+
+const SPENT_STATUSES: TaskStatus[] = ['accepted', 'completed']
+
 export function canTransition(from: TaskStatus, to: TaskStatus): boolean {
   return ALLOWED[from]?.includes(to) ?? false
+}
+
+export async function recalculateProjectBudget(projectId: string) {
+  await query(
+    `UPDATE projects p SET
+       frozen_budget = COALESCE(s.frozen_budget, 0),
+       spent_budget = COALESCE(s.spent_budget, 0),
+       available_budget = GREATEST(
+         p.total_budget - COALESCE(s.frozen_budget, 0) - COALESCE(s.spent_budget, 0),
+         0
+       )
+     FROM (
+       SELECT project_id,
+              COALESCE(SUM(budget) FILTER (WHERE status = ANY($2::varchar[])), 0) AS frozen_budget,
+              COALESCE(SUM(budget) FILTER (WHERE status = ANY($3::varchar[])), 0) AS spent_budget
+       FROM tasks
+       WHERE project_id = $1
+       GROUP BY project_id
+     ) s
+     WHERE p.id = $1 AND p.id = s.project_id`,
+    [projectId, FROZEN_STATUSES, SPENT_STATUSES],
+  )
+
+  await query(
+    `UPDATE projects
+     SET frozen_budget = 0,
+         spent_budget = 0,
+         available_budget = total_budget
+     WHERE id = $1
+       AND NOT EXISTS (SELECT 1 FROM tasks WHERE project_id = $1)`,
+    [projectId],
+  )
+}
+
+export async function recalculateAllProjectBudgets() {
+  const projects = await query(`SELECT id FROM projects`)
+  for (const project of projects.rows) {
+    await recalculateProjectBudget(project.id)
+  }
 }
 
 export async function setTaskStatus(
@@ -36,7 +87,7 @@ export async function setTaskStatus(
   to: TaskStatus,
   extra?: { revisionReason?: string; disputeReason?: string },
 ) {
-  const cur = await query(`SELECT status FROM tasks WHERE id = $1`, [taskId])
+  const cur = await query(`SELECT status, project_id FROM tasks WHERE id = $1`, [taskId])
   const from = cur.rows[0]?.status as TaskStatus
   if (!from || !canTransition(from, to)) {
     throw new Error(`不允许从 ${from} 变更为 ${to}`)
@@ -48,6 +99,10 @@ export async function setTaskStatus(
      WHERE id = $4`,
     [to, extra?.revisionReason ?? null, extra?.disputeReason ?? null, taskId],
   )
+  const projectId = cur.rows[0].project_id as string | null
+  if (projectId) {
+    await recalculateProjectBudget(projectId)
+  }
 }
 
 export async function assignProvider(
@@ -61,6 +116,10 @@ export async function assignProvider(
      WHERE id = $4`,
     [providerId, assigneeName, assigneeType, taskId],
   )
+  const task = await query(`SELECT project_id FROM tasks WHERE id = $1`, [taskId])
+  if (task.rows[0]?.project_id) {
+    await recalculateProjectBudget(task.rows[0].project_id)
+  }
 }
 
 export async function nextDeliverableVersion(taskId: string): Promise<number> {
@@ -72,6 +131,11 @@ export async function nextDeliverableVersion(taskId: string): Promise<number> {
 
 /** 发布端验收：submitted → accepted → completed（MVP 演示省略结算中） */
 export async function acceptDelivery(taskId: string) {
+  const cur = await query(`SELECT status FROM tasks WHERE id = $1`, [taskId])
+  const from = cur.rows[0]?.status as TaskStatus
+  if (from !== 'submitted') {
+    throw new Error('仅「待验收」状态可验收通过')
+  }
   await setTaskStatus(taskId, 'accepted')
   await setTaskStatus(taskId, 'completed')
 }

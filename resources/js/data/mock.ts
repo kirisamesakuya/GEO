@@ -120,6 +120,8 @@ export const mockProjects: Project[] = [
 export const mockTasks: Task[] = [
   {
     id: 't1',
+    brandId: 'b1',
+    brandName: '南京某某口腔',
     projectId: 'p1',
     projectName: '南京口腔 GEO 投放',
     type: 'soft_ad',
@@ -155,6 +157,8 @@ export const mockTasks: Task[] = [
   },
   {
     id: 't2',
+    brandId: 'b1',
+    brandName: '南京某某口腔',
     projectId: 'p1',
     projectName: '南京口腔 GEO 投放',
     type: 'qa',
@@ -175,6 +179,8 @@ export const mockTasks: Task[] = [
   },
   {
     id: 't3',
+    brandId: 'b1',
+    brandName: '南京某某口腔',
     projectId: 'p1',
     projectName: '南京口腔 GEO 投放',
     type: 'video',
@@ -193,6 +199,8 @@ export const mockTasks: Task[] = [
   },
   {
     id: 't4',
+    brandId: 'b1',
+    brandName: '南京某某口腔',
     projectId: 'p2',
     projectName: '云启科技 AI SaaS 推广',
     type: 'paid_article',
@@ -227,18 +235,6 @@ export const mockQuotes: Quote[] = [
 ]
 
 export const mockOnboarding: OnboardingApplication[] = [
-  {
-    id: 'o1',
-    roleType: 'publisher',
-    displayName: '杭州某教育机构',
-    subjectType: '企业',
-    industryTags: ['教育'],
-    cities: ['杭州'],
-    contactName: '张经理',
-    contactPhone: '138****0001',
-    status: 'pending',
-    createdAt: '2026-05-30',
-  },
   {
     id: 'o2',
     roleType: 'provider',

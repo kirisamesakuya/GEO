@@ -15,9 +15,14 @@ import { formatCurrency } from '@/lib/utils'
 import { trackEvent } from '@/lib/analytics'
 import { useMvpData } from '@/contexts/mvp-data-context'
 import { useMockDb } from '@/contexts/mock-db-context'
+import { AiPlanRefineDialog } from '@/components/publisher/ai-plan-refine-dialog'
+import {
+  AiPlanTaskEditDialog,
+  type AiPlanTaskDraft,
+} from '@/components/publisher/ai-plan-task-edit-dialog'
 import { demoApi } from '@/api/demo-actions'
 import { api } from '@/api/client'
-import type { AiPlanDraft } from '@/types'
+import type { AiPlanDraft, AiPlanRefineProposal } from '@/types'
 
 export default function PublisherAiPlanPage() {
   const navigate = useNavigate()
@@ -31,17 +36,41 @@ export default function PublisherAiPlanPage() {
     getGeoAnalysis(analysisId) ??
     (project ? latestSuccessAnalysisForBrand(project.brandId) : undefined)
   const [plan, setPlan] = useState<AiPlanDraft | null>(null)
+  const [loadingPlan, setLoadingPlan] = useState(true)
+  const [planError, setPlanError] = useState<string | null>(null)
+  const [editingIndex, setEditingIndex] = useState<number | null>(null)
+  const [refineOpen, setRefineOpen] = useState(false)
+  const [refineLoading, setRefineLoading] = useState(false)
+  const [refineApplying, setRefineApplying] = useState(false)
+  const [refineProposal, setRefineProposal] = useState<AiPlanRefineProposal | null>(null)
 
   useEffect(() => {
-    if (!project || !analysis) return
+    if (!project || !analysis) {
+      setLoadingPlan(false)
+      return
+    }
+    if (analysis.status !== 'success' && analysis.status !== 'partial_success') {
+      setLoadingPlan(false)
+      setPlan(null)
+      return
+    }
+    setLoadingPlan(true)
+    setPlanError(null)
     api
       .get<AiPlanDraft>(`/ai-plans/${projectId}?analysisId=${analysis.id}`)
-      .then(setPlan)
-      .catch(() => setPlan(null))
+      .then((draft) => {
+        setPlan(draft)
+        setPlanError(null)
+      })
+      .catch((e) => {
+        setPlan(null)
+        setPlanError(e instanceof Error ? e.message : '生成投放计划失败')
+      })
+      .finally(() => setLoadingPlan(false))
   }, [project, analysis, projectId])
 
-  if (!plan && analysis) {
-    return <p className="text-muted-foreground">加载 AI 计划…</p>
+  if (loadingPlan && analysis && project) {
+    return <p className="text-muted-foreground">正在根据 GEO 报告生成 AI 投放计划…</p>
   }
 
   if (!analysis || (analysis.status !== 'success' && analysis.status !== 'partial_success') || !plan) {
@@ -55,15 +84,24 @@ export default function PublisherAiPlanPage() {
         </Link>
         <Card>
           <CardContent className="py-8 text-center text-sm">
-            <p className="font-medium">需要先有成功的 GEO 分析报告</p>
+            <p className="font-medium">
+              {planError ?? '需要先有成功的 GEO 分析报告'}
+            </p>
             <p className="mt-2 text-muted-foreground">
               AI 投放助手必须基于 GEO 分析结果生成计划，不能脱离分析直接生成任务。
             </p>
-            <Button className="mt-4" asChild>
-              <Link to={`/publisher/geo-analysis?brandId=${project?.brandId ?? 'b1'}`}>
-                去发起 GEO 分析
-              </Link>
-            </Button>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <Button asChild>
+                <Link to={`/publisher/geo-analysis?brandId=${project?.brandId ?? 'b1'}`}>
+                  去发起 GEO 分析
+                </Link>
+              </Button>
+              {analysis && (
+                <Button variant="outline" asChild>
+                  <Link to={`/publisher/geo-analysis/${analysis.id}`}>查看 GEO 报告</Link>
+                </Button>
+              )}
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -77,6 +115,79 @@ export default function PublisherAiPlanPage() {
     alert(`已创建 ${res.count} 个任务草稿，请在工作台发布后进入任务大厅`)
     navigate(`/publisher/projects/${projectId}`)
   }
+
+  const saveTaskDraft = async (index: number, updated: AiPlanTaskDraft) => {
+    if (!plan) return
+    const tasks = plan.tasks.map((t, i) => (i === index ? updated : t))
+    const payload = tasks.map(({ date, type, title, budget, pricingMode, acceptHint }) => ({
+      date,
+      type,
+      title,
+      budget,
+      pricingMode,
+      acceptHint,
+    }))
+    const saved = await demoApi.updateAiPlanDraft(plan.id, payload)
+    const total = saved.tasks.reduce((s, t) => s + t.budget, 0)
+    setPlan({
+      ...saved,
+      summary: plan.summary.replace(/建议总预算 ¥[\d,]+/, `建议总预算 ¥${total.toLocaleString('zh-CN')}`),
+      budgetAllocation: recalcBudgetAllocation(saved.tasks),
+    })
+  }
+
+  const requestRefine = async () => {
+    setRefineOpen(true)
+    setRefineLoading(true)
+    setRefineProposal(null)
+    try {
+      const proposal = await demoApi.refineAiPlan(plan.id)
+      setRefineProposal(proposal)
+      trackEvent('ai_plan_generate', {
+        project_id: projectId,
+        analysis_id: analysis.id,
+        source: 'refine_proposal',
+      })
+    } catch (e) {
+      setRefineOpen(false)
+      alert(e instanceof Error ? e.message : '生成调整方案失败')
+    } finally {
+      setRefineLoading(false)
+    }
+  }
+
+  const applyRefine = async () => {
+    if (!refineProposal) return
+    setRefineApplying(true)
+    try {
+      const payload = refineProposal.revisedTasks.map(
+        ({ date, type, title, budget, pricingMode, acceptHint }) => ({
+          date,
+          type,
+          title,
+          budget,
+          pricingMode,
+          acceptHint,
+        }),
+      )
+      const saved = await demoApi.updateAiPlanDraft(plan.id, payload, {
+        summary: refineProposal.revisedSummary,
+        reasoning: refineProposal.revisedReasoning,
+      })
+      setPlan({
+        ...saved,
+        budgetAllocation: recalcBudgetAllocation(saved.tasks),
+      })
+      setRefineOpen(false)
+      setRefineProposal(null)
+    } catch (e) {
+      alert(e instanceof Error ? e.message : '应用调整失败')
+    } finally {
+      setRefineApplying(false)
+    }
+  }
+
+  const editingTask = editingIndex !== null ? plan.tasks[editingIndex] ?? null : null
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -142,7 +253,12 @@ export default function PublisherAiPlanPage() {
                   <TableCell>{t.pricingMode === 'fixed' ? '一口价' : '报价型'}</TableCell>
                   <TableCell>{t.acceptHint}</TableCell>
                   <TableCell>
-                    <Button size="sm" variant="outline">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setEditingIndex(i)}
+                    >
                       编辑
                     </Button>
                   </TableCell>
@@ -152,6 +268,34 @@ export default function PublisherAiPlanPage() {
           </Table>
         </CardContent>
       </Card>
+
+      <AiPlanTaskEditDialog
+        task={editingTask}
+        open={editingIndex !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditingIndex(null)
+        }}
+        onSave={async (updated) => {
+          if (editingIndex === null) return
+          await saveTaskDraft(editingIndex, updated)
+          setEditingIndex(null)
+        }}
+      />
+
+      <AiPlanRefineDialog
+        proposal={refineProposal}
+        open={refineOpen}
+        loading={refineLoading}
+        applying={refineApplying}
+        onOpenChange={(open) => {
+          setRefineOpen(open)
+          if (!open) {
+            setRefineProposal(null)
+            setRefineLoading(false)
+          }
+        }}
+        onApply={applyRefine}
+      />
 
       <Card>
         <CardHeader>
@@ -190,9 +334,10 @@ export default function PublisherAiPlanPage() {
         <Button
           type="button"
           variant="outline"
-          onClick={() => alert('演示环境：请在工作台手动调整草稿任务')}
+          disabled={refineLoading}
+          onClick={() => void requestRefine()}
         >
-          继续让 AI 调整
+          {refineLoading ? '分析中…' : '继续让 AI 调整'}
         </Button>
         <Button variant="outline" asChild>
           <Link to={`/publisher/projects/${projectId}`}>手动修改</Link>
@@ -200,4 +345,16 @@ export default function PublisherAiPlanPage() {
       </div>
     </div>
   )
+}
+
+function recalcBudgetAllocation(
+  tasks: AiPlanDraft['tasks'],
+): AiPlanDraft['budgetAllocation'] {
+  const byType = (types: string[]) =>
+    tasks.filter((t) => types.includes(t.type)).reduce((s, t) => s + t.budget, 0)
+  return [
+    { label: '文章/软广', amount: byType(['soft_ad', 'free_article', 'paid_article']) },
+    { label: '问答', amount: byType(['qa']) },
+    { label: '视频/其他', amount: byType(['video', 'hard_ad', 'faq']) },
+  ].filter((b) => b.amount > 0)
 }

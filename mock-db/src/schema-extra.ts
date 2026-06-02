@@ -1,4 +1,5 @@
 import { newId, query } from './db.js'
+import { seedPublisherWalletsIfEmpty } from './publisher-wallet.js'
 
 export type ConfigCategory =
   | 'task_category'
@@ -68,7 +69,10 @@ export async function ensureExtendedSchema() {
     CREATE TABLE IF NOT EXISTS provider_resources (
       id VARCHAR(32) PRIMARY KEY,
       provider_id VARCHAR(32) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      resource_type VARCHAR(20) NOT NULL DEFAULT 'media',
+      media_platform VARCHAR(50),
       name VARCHAR(200) NOT NULL,
+      logo_url TEXT,
       url TEXT,
       price_range VARCHAR(100),
       note TEXT,
@@ -76,6 +80,40 @@ export async function ensureExtendedSchema() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `)
+  await query(
+    `ALTER TABLE provider_resources ADD COLUMN IF NOT EXISTS resource_type VARCHAR(20) NOT NULL DEFAULT 'media'`,
+  )
+  await query(
+    `ALTER TABLE provider_resources ADD COLUMN IF NOT EXISTS media_platform VARCHAR(50)`,
+  )
+  await query(`ALTER TABLE provider_resources ADD COLUMN IF NOT EXISTS logo_url TEXT`)
+  await query(
+    `ALTER TABLE provider_resources ADD COLUMN IF NOT EXISTS media_attribute VARCHAR(30)`,
+  )
+  await query(
+    `ALTER TABLE onboarding_applications ADD COLUMN IF NOT EXISTS case_note TEXT`,
+  )
+  await query(`
+    CREATE TABLE IF NOT EXISTS onboarding_review_logs (
+      id VARCHAR(32) PRIMARY KEY,
+      application_id VARCHAR(32) NOT NULL REFERENCES onboarding_applications(id) ON DELETE CASCADE,
+      action VARCHAR(30) NOT NULL,
+      reason TEXT,
+      operator_id VARCHAR(32) REFERENCES users(id),
+      operator_name VARCHAR(100),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `)
+  await query(`ALTER TABLE projects ALTER COLUMN end_date DROP NOT NULL`)
+
+  await query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS brand_id VARCHAR(32) REFERENCES brands(id)`)
+  await query(`ALTER TABLE tasks ALTER COLUMN project_id DROP NOT NULL`)
+  await query(`
+    UPDATE tasks t SET brand_id = p.brand_id
+    FROM projects p
+    WHERE t.project_id = p.id AND t.brand_id IS NULL
+  `)
+  await query(`CREATE INDEX IF NOT EXISTS idx_tasks_brand ON tasks(brand_id)`)
 
   const cnt = await query(`SELECT COUNT(*)::int AS c FROM platform_config_items`)
   if (Number(cnt.rows[0].c) === 0) {
@@ -91,9 +129,9 @@ export async function ensureExtendedSchema() {
   const resCnt = await query(`SELECT COUNT(*)::int AS c FROM provider_resources`)
   if (Number(resCnt.rows[0].c) === 0) {
     await query(
-      `INSERT INTO provider_resources (id, provider_id, name, url, price_range, note, status) VALUES
-       ('res1','u2','知乎医疗号专栏','https://zhihu.com/example','¥300-¥800','口腔医美垂类', 'active'),
-       ('res2','u2','抖音口播案例库','https://douyin.com/example','¥500-¥2000','30-60秒口播', 'active')`,
+      `INSERT INTO provider_resources (id, provider_id, resource_type, media_platform, name, logo_url, url, price_range, note, status) VALUES
+       ('res1','u2','media','zhihu','知乎医疗号专栏','https://static.zhihu.com/heifetz/favicon.ico','https://zhihu.com/example','¥300-¥800','口腔医美垂类', 'active'),
+       ('res2','u2','media','douyin','抖音口播案例库','https://www.douyin.com/favicon.ico','https://douyin.com/example','¥500-¥2000','30-60秒口播', 'active')`,
     )
   }
 
@@ -101,6 +139,8 @@ export async function ensureExtendedSchema() {
     `INSERT INTO app_config (key, value) VALUES ('demo_password', '123456')
      ON CONFLICT (key) DO NOTHING`,
   )
+
+  await seedPublisherWalletsIfEmpty()
 }
 
 export async function logConfigChange(
@@ -129,10 +169,15 @@ export function mapConfigItem(row: Record<string, unknown>) {
 }
 
 export function mapProviderResource(row: Record<string, unknown>) {
+  const resourceType = (row.resource_type as string) === 'other' ? 'other' : 'media'
   return {
     id: row.id as string,
     providerId: row.provider_id as string,
+    resourceType,
+    mediaPlatform: (row.media_platform as string) ?? undefined,
+    mediaAttribute: (row.media_attribute as string) ?? undefined,
     name: row.name as string,
+    logoUrl: (row.logo_url as string) ?? undefined,
     url: (row.url as string) ?? undefined,
     priceRange: (row.price_range as string) ?? undefined,
     note: (row.note as string) ?? undefined,

@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ApiError } from '@/api/client'
 import { useMockDb } from '@/contexts/mock-db-context'
 import { demoApi } from '@/api/demo-actions'
 import { formatCurrency } from '@/lib/utils'
@@ -12,7 +13,8 @@ import { trackEvent } from '@/lib/analytics'
 export default function PlatformDisputesPage() {
   const { tasks, loading, refetch } = useMockDb()
   const disputes = tasks.filter((t) => t.status === 'dispute')
-  const [reason, setReason] = useState('经核实，按合同约定处理')
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string | null>(null)
 
   if (loading) return <p className="text-muted-foreground">加载争议…</p>
 
@@ -20,18 +22,44 @@ export default function PlatformDisputesPage() {
     taskId: string,
     resolution: 'completed' | 'revision' | 'cancelled',
   ) => {
-    await demoApi.resolveDispute(taskId, { resolution, reason })
-    trackEvent('admin_dispute_resolve', { task_id: taskId, resolution })
-    await refetch()
-    alert('裁定已生效')
+    const trimmed = reason.trim()
+    if (!trimmed) {
+      setError('请先填写裁定说明，再提交裁定')
+      return
+    }
+    const actionLabel =
+      resolution === 'completed' ? '裁定通过并完成' : resolution === 'revision' ? '裁定返修' : '取消订单'
+    if (!confirm(`${actionLabel}后会立即改变订单状态，确认继续？`)) return
+    try {
+      await demoApi.resolveDispute(taskId, { resolution, reason: trimmed })
+      trackEvent('admin_dispute_resolve', { task_id: taskId, resolution })
+      setError(null)
+      setReason('')
+      await refetch()
+      alert('裁定已生效')
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : '裁定失败')
+    }
   }
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">争议处理</h1>
-      <div className="flex items-center gap-2 text-sm">
-        <Label>裁定说明</Label>
-        <Input className="max-w-md" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <div className="space-y-1 text-sm">
+        <div className="flex items-center gap-2">
+          <Label htmlFor="resolve-reason">裁定说明 *</Label>
+          <Input
+            id="resolve-reason"
+            className="max-w-md"
+            value={reason}
+            onChange={(e) => {
+              setReason(e.target.value)
+              if (error) setError(null)
+            }}
+            placeholder="请填写事实依据、处理结论和后续要求"
+          />
+        </div>
+        {error && <p className="text-sm text-destructive">{error}</p>}
       </div>
       {disputes.map((t) => {
         const latest = t.deliverables?.[t.deliverables.length - 1]

@@ -13,6 +13,23 @@ export interface BrandAiAssistResult {
   reasoning: string
 }
 
+export interface BrandWebsitePageSnippet {
+  label: string
+  snippet: string
+}
+
+export interface BrandWebsiteFetchResult {
+  website: string
+  name: string
+  industry: string
+  city: string
+  businessDescription: string
+  competitors: string
+  keywords: string
+  reasoning: string
+  sources: BrandWebsitePageSnippet[]
+}
+
 export const brandApi = {
   formOptions: (industry?: string) =>
     api.get<BrandFormOptions>(
@@ -28,4 +45,7 @@ export const brandApi = {
     businessDescription?: string
     competitors?: string
   }) => api.post<BrandAiAssistResult>('/brands/ai-assist', body),
+
+  fetchFromWebsite: (websiteUrl: string) =>
+    api.post<BrandWebsiteFetchResult>('/brands/fetch-from-website', { websiteUrl }),
 }

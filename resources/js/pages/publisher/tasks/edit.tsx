@@ -72,7 +72,7 @@ export default function PublisherTaskEditPage() {
         acceptanceCriteria: criteria.split('\n').filter(Boolean),
       })
       await refetch()
-      if (navigateAfter) navigate(`/publisher/projects/${task.projectId}`)
+      if (navigateAfter) navigate('/publisher/tasks')
       return true
     } catch (e) {
       alert(e instanceof Error ? e.message : '保存失败')
@@ -82,11 +82,8 @@ export default function PublisherTaskEditPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <Link
-        to={`/publisher/projects/${task.projectId}`}
-        className="text-sm text-muted-foreground hover:text-primary"
-      >
-        ‹ 返回工作台
+      <Link to="/publisher/tasks" className="text-sm text-muted-foreground hover:text-primary">
+        ‹ 返回任务列表
       </Link>
       <h1 className="text-2xl font-bold">编辑草稿任务</h1>
       <Card>
@@ -156,7 +153,7 @@ export default function PublisherTaskEditPage() {
                 if (!ok) return
                 await demoApi.publishTask(taskId)
                 await refetch()
-                navigate(`/publisher/projects/${task.projectId}`)
+                navigate('/publisher/tasks')
               }}
             >
               保存并发布

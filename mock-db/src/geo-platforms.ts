@@ -28,6 +28,17 @@ export const PREMIUM_AI_PLATFORMS: GeoAiPlatform[] = [
 
 export const ALL_AI_PLATFORMS = [...DEFAULT_AI_PLATFORMS, ...PREMIUM_AI_PLATFORMS]
 
+/** Agent云 同步扣费：国内 6 平台完整分析基准价（元） */
+export const GEO_ANALYSIS_BASE_COST_YUAN = 48
+/** 每增选一个增值 AI 平台额外费用（元） */
+export const GEO_ANALYSIS_PREMIUM_PLATFORM_COST_YUAN = 12
+
+export function estimateAnalysisCostYuan(platformIds: string[]): number {
+  const premiumCount = platformIds.filter((id) => platformById(id)?.tier === 'premium').length
+  if (premiumCount === 0) return GEO_ANALYSIS_BASE_COST_YUAN
+  return GEO_ANALYSIS_BASE_COST_YUAN + premiumCount * GEO_ANALYSIS_PREMIUM_PLATFORM_COST_YUAN
+}
+
 export function platformById(id: string): GeoAiPlatform | undefined {
   return ALL_AI_PLATFORMS.find((p) => p.id === id)
 }
@@ -73,8 +84,7 @@ export function validateTargetPlatforms(
     }
   }
 
-  // 仅默认平台：1 次算力；含增值平台：1 + 增值平台数（Mock 计费）
-  const cost = premiumIds.length > 0 ? 1 + premiumIds.length : 1
+  const cost = estimateAnalysisCostYuan(ids)
   const names = ids.map((id) => platformById(id)!.name)
 
   return { ok: true, ids, cost, names }

@@ -11,6 +11,13 @@ export const MVP_TASK_TYPES: Array<{ value: TaskType; label: string }> = [
   { value: 'faq', label: '官网 FAQ' },
 ]
 
+/** C2C 任务大厅：付费广告投放（不含免费文章） */
+export const PAID_AD_TASK_TYPES = MVP_TASK_TYPES.filter((t) => t.value !== 'free_article')
+
+export function isPaidAdTaskType(type: TaskType): boolean {
+  return type !== 'free_article'
+}
+
 export const PRICING_MODES: Array<{ value: PricingMode; label: string }> = [
   { value: 'free', label: '免费' },
   { value: 'fixed', label: '一口价' },

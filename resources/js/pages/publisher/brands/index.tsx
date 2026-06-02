@@ -21,7 +21,7 @@ export default function PublisherBrandsPage() {
         <div>
           <h1 className="text-2xl font-bold">品牌管理</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            品牌是 GEO 分析的核心对象；名称、行业、主营业务完善后方可发起分析
+            品牌是任务与 GEO 分析的默认资料来源；创建任务时自动带入
           </p>
         </div>
         <Button asChild>
@@ -62,6 +62,11 @@ export default function PublisherBrandsPage() {
                         <Link to={`/publisher/brands/${b.id}/edit`}>编辑</Link>
                       </Button>
                       <Button variant="link" size="sm" asChild>
+                        <Link to={`/publisher/free-articles/create?brandId=${b.id}`}>
+                          创建任务
+                        </Link>
+                      </Button>
+                      <Button variant="link" size="sm" asChild>
                         <Link to={`/publisher/geo-analysis?brandId=${b.id}`}>GEO 分析</Link>
                       </Button>
                       {!b.hasProjects && (
@@ -74,7 +79,7 @@ export default function PublisherBrandsPage() {
                         </Button>
                       )}
                       {b.hasProjects && (
-                        <Badge variant="secondary">已关联项目</Badge>
+                        <Badge variant="secondary">有关联任务/项目</Badge>
                       )}
                     </TableCell>
                   </TableRow>

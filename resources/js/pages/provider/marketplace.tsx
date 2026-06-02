@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/select'
 import { StatusBadge } from '@/components/geo/status-badge'
 import { ProviderMarketplaceActionButtons } from '@/components/geo/task-action-buttons'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, formatDate } from '@/lib/utils'
 import { MVP_TASK_TYPES } from '@/lib/task-types'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/auth-context'
@@ -45,7 +45,8 @@ export default function ProviderMarketplacePage() {
         const q = search.toLowerCase()
         if (
           !task.title.toLowerCase().includes(q) &&
-          !task.projectName.toLowerCase().includes(q) &&
+          !task.projectName?.toLowerCase().includes(q) &&
+          !task.brandName.toLowerCase().includes(q) &&
           !task.typeLabel.includes(search)
         ) {
           return false
@@ -99,6 +100,9 @@ export default function ProviderMarketplacePage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">任务大厅</h1>
+      <p className="text-sm text-muted-foreground">
+        v1.2 仅展示内容类撮合任务；免费文章与技术订单不在接单广场出现
+      </p>
       <div className="flex flex-wrap gap-4">
         <div className="space-y-1">
           <Label className="text-xs">任务类型</Label>
@@ -164,7 +168,7 @@ export default function ProviderMarketplacePage() {
                       <span className="font-semibold">{task.title}</span>
                     </div>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {task.projectName} · {formatCurrency(task.budget)} · {task.dueDate} 截止
+                      {task.brandName} · {formatCurrency(task.budget)} · {formatDate(task.dueDate)} 截止
                     </p>
                   </div>
                   <ShieldCheck className="h-4 w-4 text-emerald-700" />
@@ -181,6 +185,16 @@ export default function ProviderMarketplacePage() {
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <p className="text-muted-foreground">{active.description}</p>
+              <div className="space-y-2 rounded-md border p-3">
+                <p className="font-medium">验收与交付</p>
+                <p>验收标准：{active.acceptanceCriteria?.join('；') || '按双方约定验收'}</p>
+                <p>交付物类型：发布链接 + 截图 + 简要说明</p>
+                <p>定价方式：{active.pricingMode === 'fixed' ? '一口价' : '报价'}</p>
+                <p>返修次数：默认 1 次</p>
+                <p>素材完整度：{active.description.length > 20 ? '较完整' : '待补充'}</p>
+                <p>商家响应 SLA：工作时间内 24h</p>
+                <p>结算规则：验收通过后进入结算</p>
+              </div>
               {active.pricingMode === 'quote' && active.status === 'open' && (
                 <div className="grid grid-cols-2 gap-2">
                   <div>

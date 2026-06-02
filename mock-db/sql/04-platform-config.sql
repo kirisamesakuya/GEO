@@ -23,7 +23,10 @@ CREATE TABLE IF NOT EXISTS config_change_logs (
 CREATE TABLE IF NOT EXISTS provider_resources (
     id              VARCHAR(32) PRIMARY KEY,
     provider_id     VARCHAR(32) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    resource_type   VARCHAR(20) NOT NULL DEFAULT 'media',
+    media_platform  VARCHAR(50),
     name            VARCHAR(200) NOT NULL,
+    logo_url        TEXT,
     url             TEXT,
     price_range     VARCHAR(100),
     note            TEXT,

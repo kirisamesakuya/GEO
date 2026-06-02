@@ -43,6 +43,7 @@ export default function PlatformGeoAnalysesPage() {
                 <TableHead>平台</TableHead>
                 <TableHead>状态</TableHead>
                 <TableHead>提及率</TableHead>
+                <TableHead>已下载</TableHead>
                 <TableHead>失败原因</TableHead>
                 <TableHead>时间</TableHead>
               </TableRow>
@@ -66,6 +67,7 @@ export default function PlatformGeoAnalysesPage() {
                     </Badge>
                   </TableCell>
                   <TableCell>{a.mentionRate != null ? `${a.mentionRate}%` : '—'}</TableCell>
+                  <TableCell>{a.downloadedAt ? '是' : '—'}</TableCell>
                   <TableCell className="max-w-[200px] truncate text-xs text-muted-foreground">
                     {a.errorMessage ?? '—'}
                   </TableCell>

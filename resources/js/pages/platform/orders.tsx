@@ -50,7 +50,7 @@ export default function PlatformOrdersPage() {
       return (
         t.id.toLowerCase().includes(q) ||
         t.title.toLowerCase().includes(q) ||
-        t.projectName.toLowerCase().includes(q) ||
+        t.projectName?.toLowerCase().includes(q) ||
         (t.publisherName?.toLowerCase().includes(q) ?? false)
       )
     })
@@ -119,7 +119,7 @@ export default function PlatformOrdersPage() {
                     onClick={() => setSelected(t)}
                   >
                     <TableCell>{t.id}</TableCell>
-                    <TableCell>{t.projectName}</TableCell>
+                    <TableCell>{t.projectName ?? t.brandName}</TableCell>
                     <TableCell>{t.publisherName}</TableCell>
                     <TableCell>{t.assigneeName ?? '—'}</TableCell>
                     <TableCell>
@@ -137,7 +137,7 @@ export default function PlatformOrdersPage() {
             <CardHeader>
               <CardTitle className="text-base">{selected.title}</CardTitle>
               <p className="text-xs text-muted-foreground">
-                {selected.id} · {selected.projectName}
+                {selected.id} · {selected.projectName ?? selected.brandName}
               </p>
             </CardHeader>
             <CardContent className="space-y-4 text-sm">

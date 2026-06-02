@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: geo_mock_secret
       POSTGRES_DB: geo_mock
     ports:
-      - "5433:5432"
+      - "5434:5432"
     volumes:
       - geo_mock_pgdata:/var/lib/postgresql/data
       - ./sql/01-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro

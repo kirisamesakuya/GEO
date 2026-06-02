@@ -4,6 +4,7 @@ import type {
   PlatformConfigCategory,
   PlatformConfigItem,
   ProviderResource,
+  ProviderResourceType,
   User,
 } from '@/types'
 
@@ -35,12 +36,24 @@ export const platformApi = {
 
 export const providerResourcesApi = {
   list: () => api.get<ProviderResource[]>('/provider/resources'),
-  create: (body: { name: string; url?: string; priceRange?: string; note?: string }) =>
-    api.post<ProviderResource>('/provider/resources', body),
+  create: (body: {
+    resourceType?: ProviderResourceType
+    mediaPlatform?: string
+    mediaAttribute?: string
+    name: string
+    logoUrl?: string
+    url?: string
+    priceRange?: string
+    note?: string
+  }) => api.post<ProviderResource>('/provider/resources', body),
   update: (
     id: string,
     body: {
+      resourceType?: ProviderResourceType
+      mediaPlatform?: string
+      mediaAttribute?: string
       name?: string
+      logoUrl?: string
       url?: string
       priceRange?: string
       note?: string

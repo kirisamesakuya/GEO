@@ -7,8 +7,8 @@ createInertiaApp({
   title: (title) => (title ? `${title} · GEO 投放助手` : 'GEO 投放助手'),
   resolve: (name) =>
     resolvePageComponent(
-      `./Pages/${name}.tsx`,
-      import.meta.glob('./Pages/**/*.tsx'),
+      `./pages/${name}.tsx`,
+      import.meta.glob('./pages/**/*.tsx'),
     ),
   setup({ el, App, props }) {
     createRoot(el).render(<App {...props} />)

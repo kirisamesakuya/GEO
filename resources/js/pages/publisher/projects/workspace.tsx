@@ -14,7 +14,8 @@ import {
 } from '@/components/ui/table'
 import { StatusBadge } from '@/components/geo/status-badge'
 import { PublisherTaskActionButtons } from '@/components/geo/task-action-buttons'
-import { formatCurrency } from '@/lib/utils'
+import { RevisionBanner } from '@/components/geo/revision-banner'
+import { formatCurrency, formatDate, formatProjectPeriod } from '@/lib/utils'
 import { demoApi } from '@/api/demo-actions'
 import { trackEvent } from '@/lib/analytics'
 import { useMvpData } from '@/contexts/mvp-data-context'
@@ -72,7 +73,7 @@ export default function PublisherWorkspacePage() {
         <div>
           <h1 className="text-2xl font-bold">{project.name}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            投放周期 {project.startDate} 至 {project.endDate} · 总预算{' '}
+            投放周期 {formatProjectPeriod(project.startDate, project.endDate)} · 总预算{' '}
             <span className="font-semibold text-foreground">{formatCurrency(project.totalBudget)}</span>
             {' '}已冻结 <span className="font-semibold">{formatCurrency(project.frozenBudget)}</span>
             {' '}可用 <span className="font-semibold text-primary">{formatCurrency(project.availableBudget)}</span>
@@ -94,7 +95,9 @@ export default function PublisherWorkspacePage() {
             </Link>
           </Button>
           <Button asChild>
-            <Link to={`/publisher/tasks/create?projectId=${projectId}`}>新增任务</Link>
+            <Link to={`/publisher/tasks/create?category=paid&projectId=${projectId}`}>
+              新增付费投放任务
+            </Link>
           </Button>
           <Button variant="outline" asChild>
             <Link
@@ -227,7 +230,7 @@ export default function PublisherWorkspacePage() {
             <TabsList>
               {dates.map((d) => (
                 <TabsTrigger key={d} value={d}>
-                  {d === 'all' ? '全部' : d}
+                  {d === 'all' ? '全部' : formatDate(d)}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -268,9 +271,11 @@ export default function PublisherWorkspacePage() {
                           <TableCell>{formatCurrency(task.budget)}</TableCell>
                           <TableCell>
                             {task.assigneeName ?? '—'}
-                            {task.status === 'submitted' && (
+                            {(task.status === 'submitted' || task.status === 'revision') && (
                               <Button size="sm" className="ml-2" asChild>
-                                <Link to={`/publisher/tasks/${task.id}`}>验收</Link>
+                                <Link to={`/publisher/tasks/${task.id}`}>
+                                  {task.status === 'revision' ? '返修' : '验收'}
+                                </Link>
                               </Button>
                             )}
                             {task.status === 'draft' && (
@@ -334,6 +339,21 @@ export default function PublisherWorkspacePage() {
                 <p className="font-medium">任务描述</p>
                 <p className="mt-1 text-muted-foreground">{selected.description}</p>
               </div>
+              {selected.revisionReason && (
+                <RevisionBanner reason={selected.revisionReason} role="publisher" />
+              )}
+              {(selected.deliverables?.length ?? 0) > 0 && (
+                <div>
+                  <p className="font-medium">交付物</p>
+                  <ul className="mt-1 space-y-1 text-muted-foreground">
+                    {selected.deliverables!.map((d) => (
+                      <li key={d.id} className="text-xs">
+                        v{d.version} · {d.links[0] ?? d.note.slice(0, 40)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <div>
                 <p className="font-medium">验收标准</p>
                 <ul className="mt-1 list-inside list-disc text-muted-foreground">
@@ -366,7 +386,7 @@ export default function PublisherWorkspacePage() {
                 </div>
               )}
               <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-800 text-xs">
-                请在 {selected.dueDate} 前完成验收，逾期将自动提醒双方。
+                请在 {formatDate(selected.dueDate)} 前完成验收，逾期将自动提醒双方。
               </div>
               <PublisherTaskActionButtons
                 task={selected}

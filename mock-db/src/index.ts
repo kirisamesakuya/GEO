@@ -1,3 +1,4 @@
+import './load-env.js'
 import cors from 'cors'
 import express from 'express'
 import { newId, pool, query } from './db.js'
@@ -10,11 +11,12 @@ import {
   mapTask,
   mapUser,
 } from './mappers.js'
+import { aiFetchBrandFromWebsite, aiSuggestBrandFields } from './ai-brand.js'
 import {
   citiesForIndustry,
   DEFAULT_INDUSTRIES,
-  suggestBrandFields,
 } from './brand-ai-mock.js'
+import { getMinimaxModel, isMinimaxEnabled } from './minimax-client.js'
 import {
   DEFAULT_AI_PLATFORMS,
   defaultPlatformIds,
@@ -22,6 +24,8 @@ import {
   PREMIUM_AI_PLATFORMS,
   validateTargetPlatforms,
 } from './geo-platforms.js'
+import { ensureAiPlanDraft } from './generate-ai-plan.js'
+import { buildAiPlanRefineProposal } from './refine-ai-plan.js'
 import {
   ensureExtendedSchema,
   logConfigChange,
@@ -30,13 +34,34 @@ import {
   type ConfigCategory,
 } from './schema-extra.js'
 import {
+  loadAllPublisherAccounts,
+  loadPublisherWallet,
+  mockWalletRecharge,
+  ensurePublisherWallet,
+} from './publisher-wallet.js'
+import {
   acceptDelivery,
   assignProvider,
   canTransition,
   insertDeliverable,
+  recalculateAllProjectBudgets,
+  recalculateProjectBudget,
   setTaskStatus,
   type TaskStatus,
 } from './task-transitions.js'
+import { registerFreeArticleRoutes } from './register-free-article-routes.js'
+import { registerGeoReportRoutes } from './register-geo-report-routes.js'
+import { registerWebsiteOrderRoutes } from './register-website-order-routes.js'
+import { registerPlatformMetricsRoutes } from './register-platform-metrics-routes.js'
+import { registerFreeGeoArticleRoutes } from './register-free-geo-article-routes.js'
+
+const BRAND_HAS_LINKED_WORK = `(
+  EXISTS(SELECT 1 FROM projects p WHERE p.brand_id = b.id)
+  OR EXISTS(
+    SELECT 1 FROM tasks t
+    WHERE t.brand_id = b.id AND t.status NOT IN ('completed', 'cancelled')
+  )
+) AS has_projects`
 
 const app = express()
 const port = Number(process.env.PORT ?? 3100)
@@ -94,9 +119,10 @@ async function requirePlatformAdmin(req: express.Request, res: express.Response)
 
 async function loadTaskById(taskId: string) {
   const { rows } = await query(
-    `SELECT t.*, p.name AS project_name, pub.display_name AS publisher_name
+    `SELECT t.*, b.name AS brand_name, p.name AS project_name, pub.display_name AS publisher_name
      FROM tasks t
-     JOIN projects p ON p.id = t.project_id
+     JOIN brands b ON b.id = t.brand_id
+     LEFT JOIN projects p ON p.id = t.project_id
      JOIN users pub ON pub.id = t.publisher_id
      WHERE t.id = $1`,
     [taskId],
@@ -111,12 +137,13 @@ async function loadTaskById(taskId: string) {
 
 async function loadTasksWhere(sql: string, params: unknown[]) {
   const { rows } = await query(
-    `SELECT t.*, p.name AS project_name, pub.display_name AS publisher_name
+    `SELECT t.*, b.name AS brand_name, p.name AS project_name, pub.display_name AS publisher_name
      FROM tasks t
-     JOIN projects p ON p.id = t.project_id
+     JOIN brands b ON b.id = t.brand_id
+     LEFT JOIN projects p ON p.id = t.project_id
      JOIN users pub ON pub.id = t.publisher_id
      WHERE ${sql}
-     ORDER BY t.scheduled_date, t.id`,
+     ORDER BY t.scheduled_date DESC, t.id`,
     params,
   )
   const result = []
@@ -128,6 +155,132 @@ async function loadTasksWhere(sql: string, params: unknown[]) {
     result.push(mapTask(row, dels.rows.map(mapDeliverable)))
   }
   return result
+}
+
+function mapOnboardingRow(r: {
+  id: string
+  user_id: string | null
+  role_type: string
+  display_name: string
+  subject_type: string
+  industry_tags: unknown
+  cities: unknown
+  contact_name: string
+  contact_phone: string
+  status: string
+  reject_reason?: string | null
+  case_note?: string | null
+  latest_review_action?: string | null
+  latest_review_reason?: string | null
+  latest_review_operator_name?: string | null
+  latest_review_at?: string | null
+  created_at: string
+}) {
+  let caseNote: string | undefined = r.case_note ?? undefined
+  let resourceAccounts:
+    | Array<{
+        platform: string
+        accountName: string
+        followers?: string
+        quoteRange?: string
+        caseLink?: string
+      }>
+    | undefined
+  let serviceCapabilities:
+    | {
+        contentFormats?: string[]
+        serviceIndustries?: string[]
+        serviceCities?: string[]
+        revisionPolicy?: string
+        settlementRule?: string
+      }
+    | undefined
+  let pricingSchedule:
+    | {
+        basePrice?: string
+        urgentSurcharge?: string
+        nextAvailableDate?: string
+        monthlyCapacity?: string
+      }
+    | undefined
+  try {
+    if (r.case_note) {
+      const parsed = JSON.parse(r.case_note) as {
+        caseNote?: string
+        resourceAccounts?: Array<{
+          platform: string
+          accountName: string
+          followers?: string
+          quoteRange?: string
+          caseLink?: string
+        }>
+        serviceCapabilities?: {
+          contentFormats?: string[]
+          serviceIndustries?: string[]
+          serviceCities?: string[]
+          revisionPolicy?: string
+          settlementRule?: string
+        }
+        pricingSchedule?: {
+          basePrice?: string
+          urgentSurcharge?: string
+          nextAvailableDate?: string
+          monthlyCapacity?: string
+        }
+      }
+      if (parsed && typeof parsed === 'object') {
+        caseNote = parsed.caseNote ?? caseNote
+        resourceAccounts = parsed.resourceAccounts
+        serviceCapabilities = parsed.serviceCapabilities
+        pricingSchedule = parsed.pricingSchedule
+      }
+    }
+  } catch {
+    // keep raw case_note as plain text for backward compatibility
+  }
+
+  return {
+    id: r.id,
+    userId: r.user_id ?? undefined,
+    roleType: r.role_type,
+    displayName: r.display_name,
+    subjectType: r.subject_type,
+    industryTags: r.industry_tags as string[],
+    cities: r.cities as string[],
+    contactName: r.contact_name,
+    contactPhone: r.contact_phone,
+    status: r.status,
+    rejectReason: r.reject_reason ?? undefined,
+    caseNote,
+    resourceAccounts,
+    serviceCapabilities,
+    pricingSchedule,
+    latestReviewAction: r.latest_review_action ?? undefined,
+    latestReviewReason: r.latest_review_reason ?? undefined,
+    latestReviewOperatorName: r.latest_review_operator_name ?? undefined,
+    latestReviewAt: r.latest_review_at ?? undefined,
+    createdAt: r.created_at,
+  }
+}
+
+function mapOnboardingLogRow(r: {
+  id: string
+  application_id: string
+  action: string
+  reason?: string | null
+  operator_id?: string | null
+  operator_name?: string | null
+  created_at: string
+}) {
+  return {
+    id: r.id,
+    applicationId: r.application_id,
+    action: r.action,
+    reason: r.reason ?? undefined,
+    operatorId: r.operator_id ?? undefined,
+    operatorName: r.operator_name ?? undefined,
+    createdAt: r.created_at,
+  }
 }
 
 app.get('/api/health', async (_req, res) => {
@@ -183,6 +336,7 @@ app.post('/api/auth/login', async (req, res) => {
       await query(`INSERT INTO compute_accounts (user_id, balance) VALUES ($1, 0) ON CONFLICT DO NOTHING`, [
         id,
       ])
+      await ensurePublisherWallet(id)
     }
     rows = (await query(`SELECT * FROM users WHERE id = $1`, [id])).rows
   }
@@ -194,6 +348,20 @@ app.post('/api/auth/login', async (req, res) => {
 
   const user = mapUser(rows[0])
   res.json({ user, isNew })
+})
+
+app.get('/api/auth/me', async (req, res) => {
+  const uid = userId(req)
+  if (!uid) {
+    res.status(401).json({ error: 'X-User-Id required' })
+    return
+  }
+  const { rows } = await query(`SELECT * FROM users WHERE id = $1`, [uid])
+  if (!rows[0]) {
+    res.status(404).json({ error: '用户不存在' })
+    return
+  }
+  res.json({ user: mapUser(rows[0]) })
 })
 
 app.get('/api/users', async (req, res) => {
@@ -225,6 +393,7 @@ app.get('/api/snapshot', async (req, res) => {
     return
   }
   const user = mapUser(userRes.rows[0])
+  await recalculateAllProjectBudgets()
   const configRes = await query(`SELECT key, value FROM app_config`)
   const config: Record<string, string> = {}
   for (const r of configRes.rows) config[r.key] = r.value
@@ -249,18 +418,18 @@ app.get('/api/snapshot', async (req, res) => {
 
   if (user.role === 'publisher') {
     const brandRows = await query(
-      `SELECT b.*, EXISTS(SELECT 1 FROM projects p WHERE p.brand_id = b.id) AS has_projects
+      `SELECT b.*, ${BRAND_HAS_LINKED_WORK}
        FROM brands b WHERE b.publisher_id = $1 AND b.status = 'active' ORDER BY b.created_at`,
       [uid],
     )
     brands = brandRows.rows.map((r) => mapBrand(r, r.has_projects))
 
-    const allBrands = await query(`SELECT b.*, EXISTS(SELECT 1 FROM projects p WHERE p.brand_id = b.id) AS has_projects FROM brands b WHERE b.publisher_id = $1`, [uid])
+    const allBrands = await query(`SELECT b.*, ${BRAND_HAS_LINKED_WORK} FROM brands b WHERE b.publisher_id = $1`, [uid])
     const brandList = allBrands.rows.map((r) => mapBrand(r, r.has_projects))
 
     const projRows = await query(`SELECT * FROM projects WHERE publisher_id = $1 ORDER BY start_date DESC`, [uid])
     projects = projRows.rows.map(mapProject)
-    tasks = await loadTasksWhere('t.publisher_id = $1', [uid])
+    tasks = await loadTasksWhere('t.publisher_id = $1 AND t.type <> $2', [uid, 'free_geo_article'])
 
     const geoRows = await query(
       `SELECT g.*, b.name AS brand_name FROM geo_analyses g JOIN brands b ON b.id = g.brand_id WHERE g.publisher_id = $1 ORDER BY g.created_at DESC`,
@@ -269,7 +438,7 @@ app.get('/api/snapshot', async (req, res) => {
     geoAnalyses = geoRows.rows.map(mapGeoAnalysis)
 
     const acc = await query(`SELECT balance FROM compute_accounts WHERE user_id = $1`, [uid])
-    computeBalance = acc.rows[0]?.balance ?? 0
+    computeBalance = Number(acc.rows[0]?.balance ?? 0)
     const led = await query(`SELECT * FROM compute_ledger WHERE user_id = $1 ORDER BY created_at DESC`, [uid])
     computeLedger = led.rows.map((r) => ({
       id: r.id,
@@ -298,6 +467,8 @@ app.get('/api/snapshot', async (req, res) => {
       status: r.status,
     }))
 
+    const wallet = await loadPublisherWallet(uid)
+
     res.json({
       user,
       config,
@@ -311,13 +482,17 @@ app.get('/api/snapshot', async (req, res) => {
       quotes,
       onboarding: [],
       dashboard,
+      wallet,
     })
     return
   }
 
   if (user.role === 'provider') {
     tasks = await loadTasksWhere(`t.assignee_provider_id = $1`, [uid])
-    const market = await loadTasksWhere(`t.status IN ('open', 'quoted')`, [])
+    const market = await loadTasksWhere(
+      `t.status IN ('open', 'quoted') AND t.type NOT IN ('free_article', 'free_geo_article')`,
+      [],
+    )
     const quotesRes = await query(
       `SELECT q.*, u.display_name AS provider_name FROM quotes q JOIN users u ON u.id = q.provider_id WHERE q.provider_id = $1`,
       [uid],
@@ -353,9 +528,9 @@ app.get('/api/snapshot', async (req, res) => {
 
   // platform_admin
   projects = (await query(`SELECT * FROM projects ORDER BY start_date DESC`)).rows.map(mapProject)
-  tasks = await loadTasksWhere('TRUE', [])
+  tasks = await loadTasksWhere('TRUE AND t.type <> $1', ['free_geo_article'])
   const brandAll = await query(
-    `SELECT b.*, EXISTS(SELECT 1 FROM projects p WHERE p.brand_id = b.id) AS has_projects FROM brands b ORDER BY b.created_at`,
+    `SELECT b.*, ${BRAND_HAS_LINKED_WORK} FROM brands b ORDER BY b.created_at`,
   )
   brands = brandAll.rows.map((r) => mapBrand(r, r.has_projects))
 
@@ -385,23 +560,16 @@ app.get('/api/snapshot', async (req, res) => {
       (statusMap.assigned ?? 0) +
       (statusMap.quoted ?? 0),
     pendingOnboarding: (
-      await query(`SELECT COUNT(*)::int AS c FROM onboarding_applications WHERE status = 'pending'`)
+      await query(
+        `SELECT COUNT(*)::int AS c FROM onboarding_applications WHERE status = 'pending' AND role_type = 'provider'`,
+      )
     ).rows[0].c,
   }
 
-  const onb = await query(`SELECT * FROM onboarding_applications ORDER BY created_at DESC`)
-  onboarding = onb.rows.map((r) => ({
-    id: r.id,
-    roleType: r.role_type,
-    displayName: r.display_name,
-    subjectType: r.subject_type,
-    industryTags: r.industry_tags,
-    cities: r.cities,
-    contactName: r.contact_name,
-    contactPhone: r.contact_phone,
-    status: r.status,
-    createdAt: r.created_at,
-  }))
+  const onb = await query(
+    `SELECT * FROM onboarding_applications WHERE role_type = 'provider' ORDER BY created_at DESC`,
+  )
+  onboarding = onb.rows.map((r) => mapOnboardingRow(r as Parameters<typeof mapOnboardingRow>[0]))
 
   const led = await query(`SELECT * FROM compute_ledger ORDER BY created_at DESC LIMIT 100`)
   computeLedger = led.rows.map((r) => ({
@@ -441,7 +609,37 @@ app.get('/api/snapshot', async (req, res) => {
     onboarding,
     dashboard,
     publishers: (await query(`SELECT * FROM users WHERE role = 'publisher'`)).rows.map(mapUser),
+    publisherAccounts: await loadAllPublisherAccounts(),
   })
+})
+
+app.get('/api/wallet', async (req, res) => {
+  const uid = userId(req)
+  if (!uid) {
+    res.status(401).json({ error: 'X-User-Id required' })
+    return
+  }
+  const user = await query(`SELECT role FROM users WHERE id = $1`, [uid])
+  if (user.rows[0]?.role !== 'publisher') {
+    res.status(403).json({ error: '仅发布端可查看预算账户' })
+    return
+  }
+  res.json(await loadPublisherWallet(uid))
+})
+
+app.post('/api/wallet/mock-recharge', async (req, res) => {
+  const uid = userId(req)
+  if (!uid) {
+    res.status(401).json({ error: 'X-User-Id required' })
+    return
+  }
+  const { amount } = req.body as { amount?: number }
+  try {
+    const balance = await mockWalletRecharge(uid, amount ?? 1000)
+    res.json({ balance })
+  } catch (e) {
+    res.status(400).json({ error: e instanceof Error ? e.message : '充值失败' })
+  }
 })
 
 app.get('/api/brands/form-options', async (req, res) => {
@@ -457,6 +655,24 @@ app.get('/api/brands/form-options', async (req, res) => {
   }
   const cities = industryParam ? citiesForIndustry(industryParam) : citiesForIndustry('医美/口腔')
   res.json({ industries, cities })
+})
+
+app.post('/api/brands/fetch-from-website', async (req, res) => {
+  const uid = userId(req)
+  if (!uid) {
+    res.status(401).json({ error: 'X-User-Id required' })
+    return
+  }
+  const { websiteUrl } = req.body as { websiteUrl?: string }
+  if (!websiteUrl?.trim()) {
+    res.status(400).json({ error: '请填写官网地址' })
+    return
+  }
+  try {
+    res.json(await aiFetchBrandFromWebsite(websiteUrl))
+  } catch (e) {
+    res.status(400).json({ error: e instanceof Error ? e.message : '抓取失败' })
+  }
 })
 
 app.post('/api/brands/ai-assist', async (req, res) => {
@@ -476,8 +692,7 @@ app.post('/api/brands/ai-assist', async (req, res) => {
     res.status(400).json({ error: '请至少填写品牌名称或主营业务后再使用 AI 辅助' })
     return
   }
-  await new Promise((r) => setTimeout(r, 600))
-  res.json(suggestBrandFields(body))
+  res.json(await aiSuggestBrandFields({ ...body, name: body.name ?? '' }))
 })
 
 app.get('/api/brands', async (req, res) => {
@@ -487,7 +702,7 @@ app.get('/api/brands', async (req, res) => {
     return
   }
   const { rows } = await query(
-    `SELECT b.*, EXISTS(SELECT 1 FROM projects p WHERE p.brand_id = b.id) AS has_projects
+    `SELECT b.*, ${BRAND_HAS_LINKED_WORK}
      FROM brands b WHERE b.publisher_id = $1 ORDER BY b.created_at DESC`,
     [uid],
   )
@@ -503,12 +718,12 @@ app.post('/api/brands', async (req, res) => {
   const b = req.body
   const id = b.id && String(b.id).length < 40 ? b.id : newId('b')
   await query(
-    `INSERT INTO brands (id, publisher_id, name, industry, city, business_description, competitors, keywords, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+    `INSERT INTO brands (id, publisher_id, name, industry, city, business_description, competitors, keywords, website, status)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      ON CONFLICT (id) DO UPDATE SET
        name = EXCLUDED.name, industry = EXCLUDED.industry, city = EXCLUDED.city,
        business_description = EXCLUDED.business_description, competitors = EXCLUDED.competitors,
-       keywords = EXCLUDED.keywords, status = EXCLUDED.status`,
+       keywords = EXCLUDED.keywords, website = EXCLUDED.website, status = EXCLUDED.status`,
     [
       id,
       uid,
@@ -518,11 +733,12 @@ app.post('/api/brands', async (req, res) => {
       b.businessDescription,
       b.competitors ?? null,
       b.keywords ?? null,
+      b.website ?? null,
       b.status ?? 'active',
     ],
   )
   const { rows } = await query(
-    `SELECT b.*, EXISTS(SELECT 1 FROM projects p WHERE p.brand_id = b.id) AS has_projects FROM brands b WHERE b.id = $1`,
+    `SELECT b.*, ${BRAND_HAS_LINKED_WORK} FROM brands b WHERE b.id = $1`,
     [id],
   )
   res.json(mapBrand(rows[0], rows[0].has_projects))
@@ -547,7 +763,7 @@ async function isPremiumPlatformsUnlocked(userId: string): Promise<boolean> {
     userId,
   ])
   if (acc.rows[0]?.premium_unlocked) return true
-  return Number(acc.rows[0]?.balance ?? 0) >= 2
+  return Number(acc.rows[0]?.balance ?? 0) >= 96
 }
 
 app.get('/api/geo/platforms', async (_req, res) => {
@@ -603,15 +819,15 @@ app.post('/api/compute/grant-welcome', async (req, res) => {
     return
   }
   await query(
-    `INSERT INTO compute_accounts (user_id, balance) VALUES ($1, 1) ON CONFLICT (user_id) DO UPDATE SET balance = compute_accounts.balance + 1`,
+    `INSERT INTO compute_accounts (user_id, balance) VALUES ($1, 48) ON CONFLICT (user_id) DO UPDATE SET balance = compute_accounts.balance + 48`,
     [uid],
   )
   const bal = (await query(`SELECT balance FROM compute_accounts WHERE user_id = $1`, [uid])).rows[0]
     .balance
   const lid = newId('cl')
   await query(
-    `INSERT INTO compute_ledger (id, user_id, type, amount, balance_after, remark) VALUES ($1,$2,'grant',1,$3,$4)`,
-    [lid, uid, bal, '新商家注册赠送 GEO 分析算力'],
+    `INSERT INTO compute_ledger (id, user_id, type, amount, balance_after, remark) VALUES ($1,$2,'grant',48,$3,$4)`,
+    [lid, uid, bal, '新商家注册赠送 GEO 分析算力（¥48，约 1 次标准分析）'],
   )
   res.json({ granted: true, balance: bal })
 })
@@ -677,10 +893,7 @@ app.post('/api/geo-analyses', async (req, res) => {
   const cost = validated.cost
   if (balance < cost) {
     res.status(402).json({
-      error:
-        cost > 1
-          ? `算力不足：本次需 ${cost} 次（含增值 AI 平台），请前往外部平台充值`
-          : '算力不足，请前往外部平台充值',
+      error: `算力余额不足：本次需 ¥${cost}，当前 ¥${balance}，请前往 Agent云 充值后同步`,
     })
     return
   }
@@ -764,7 +977,7 @@ app.post('/api/compute/mock-recharge', async (req, res) => {
     res.status(401).json({ error: 'X-User-Id required' })
     return
   }
-  const amount = Number((req.body as { amount?: number }).amount ?? 5)
+  const amount = Number((req.body as { amount?: number }).amount ?? 500)
   await query(
     `INSERT INTO compute_accounts (user_id, balance, premium_unlocked) VALUES ($1, $2, TRUE)
      ON CONFLICT (user_id) DO UPDATE SET
@@ -816,7 +1029,12 @@ app.get('/api/tasks/:id', async (req, res) => {
 })
 
 app.get('/api/tasks/marketplace', async (_req, res) => {
-  res.json(await loadTasksWhere(`t.status IN ('open', 'quoted')`, []))
+  res.json(
+    await loadTasksWhere(
+      `t.status IN ('open', 'quoted') AND t.type NOT IN ('free_article','free_geo_article')`,
+      [],
+    ),
+  )
 })
 
 app.get('/api/tasks/provider/:providerId', async (req, res) => {
@@ -827,14 +1045,21 @@ app.get('/api/tasks/provider/:providerId', async (req, res) => {
 
 app.get('/api/ai-plans/:projectId', async (req, res) => {
   const analysisId = req.query.analysisId as string | undefined
-  let sql = `SELECT * FROM ai_plan_drafts WHERE project_id = $1`
-  const params: unknown[] = [req.params.projectId]
   if (analysisId) {
-    sql += ` AND geo_analysis_id = $2`
-    params.push(analysisId)
+    try {
+      const plan = await ensureAiPlanDraft(req.params.projectId, analysisId)
+      res.json(plan)
+      return
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '生成失败'
+      res.status(400).json({ error: msg })
+      return
+    }
   }
-  sql += ` ORDER BY id LIMIT 1`
-  const { rows } = await query(sql, params)
+  const { rows } = await query(
+    `SELECT * FROM ai_plan_drafts WHERE project_id = $1 ORDER BY id LIMIT 1`,
+    [req.params.projectId],
+  )
   if (!rows[0]) {
     res.status(404).json({ error: 'no plan' })
     return
@@ -842,26 +1067,144 @@ app.get('/api/ai-plans/:projectId', async (req, res) => {
   res.json(mapAiPlan(rows[0]))
 })
 
-app.get('/api/onboarding', async (_req, res) => {
-  const { rows } = await query(`SELECT * FROM onboarding_applications ORDER BY created_at DESC`)
-  res.json(
-    rows.map((r) => ({
-      id: r.id,
-      roleType: r.role_type,
-      displayName: r.display_name,
-      subjectType: r.subject_type,
-      industryTags: r.industry_tags,
-      cities: r.cities,
-      contactName: r.contact_name,
-      contactPhone: r.contact_phone,
-      status: r.status,
-      rejectReason: r.reject_reason ?? undefined,
-      createdAt: r.created_at,
-    })),
+app.post('/api/ai-plans/:planId/refine', async (req, res) => {
+  const uid = userId(req)
+  if (!uid) {
+    res.status(401).json({ error: 'X-User-Id required' })
+    return
+  }
+  const planRow = await query(`SELECT * FROM ai_plan_drafts WHERE id = $1`, [req.params.planId])
+  if (!planRow.rows[0]) {
+    res.status(404).json({ error: '计划不存在' })
+    return
+  }
+  const projectCheck = await query(
+    `SELECT id FROM projects WHERE id = $1 AND publisher_id = $2`,
+    [planRow.rows[0].project_id, uid],
   )
+  if (!projectCheck.rows[0]) {
+    res.status(403).json({ error: '无权访问该计划' })
+    return
+  }
+  try {
+    const proposal = await buildAiPlanRefineProposal(req.params.planId)
+    res.json(proposal)
+  } catch (e) {
+    res.status(400).json({ error: e instanceof Error ? e.message : '生成调整方案失败' })
+  }
+})
+
+app.patch('/api/ai-plans/:planId', async (req, res) => {
+  const uid = userId(req)
+  if (!uid) {
+    res.status(401).json({ error: 'X-User-Id required' })
+    return
+  }
+  const body = req.body as {
+    draftTasks?: Array<{
+      date: string
+      type: string
+      title: string
+      budget: number
+      pricingMode: string
+      acceptHint: string
+    }>
+    summary?: string
+    reasoning?: string[]
+    riskTips?: string[]
+  }
+  const { draftTasks, summary, reasoning, riskTips } = body
+  if (!draftTasks?.length) {
+    res.status(400).json({ error: 'draftTasks 不能为空' })
+    return
+  }
+  const planRow = await query(`SELECT * FROM ai_plan_drafts WHERE id = $1`, [req.params.planId])
+  if (!planRow.rows[0]) {
+    res.status(404).json({ error: '计划不存在' })
+    return
+  }
+  const projectCheck = await query(
+    `SELECT id FROM projects WHERE id = $1 AND publisher_id = $2`,
+    [planRow.rows[0].project_id, uid],
+  )
+  if (!projectCheck.rows[0]) {
+    res.status(403).json({ error: '无权修改该计划' })
+    return
+  }
+  const normalized = draftTasks.map((t) => ({
+    date: t.date,
+    type: t.type,
+    title: t.title,
+    budget: Number(t.budget) || 0,
+    pricingMode: t.pricingMode,
+    acceptHint: t.acceptHint,
+  }))
+  const sets = ['draft_tasks = $1']
+  const params: unknown[] = [JSON.stringify(normalized)]
+  let idx = 2
+  if (summary !== undefined) {
+    sets.push(`summary = $${idx++}`)
+    params.push(summary)
+  }
+  if (reasoning !== undefined) {
+    sets.push(`reasoning = $${idx++}`)
+    params.push(JSON.stringify(reasoning))
+  }
+  if (riskTips !== undefined) {
+    sets.push(`risk_tips = $${idx++}`)
+    params.push(JSON.stringify(riskTips))
+  }
+  params.push(req.params.planId)
+  await query(`UPDATE ai_plan_drafts SET ${sets.join(', ')} WHERE id = $${idx}`, params)
+  const updated = await query(`SELECT * FROM ai_plan_drafts WHERE id = $1`, [req.params.planId])
+  res.json(mapAiPlan(updated.rows[0]))
+})
+
+app.get('/api/onboarding', async (_req, res) => {
+  const { rows } = await query(
+    `SELECT o.*,
+            l.action AS latest_review_action,
+            l.reason AS latest_review_reason,
+            l.operator_name AS latest_review_operator_name,
+            l.created_at AS latest_review_at
+     FROM onboarding_applications o
+     LEFT JOIN LATERAL (
+       SELECT action, reason, operator_name, created_at
+       FROM onboarding_review_logs
+       WHERE application_id = o.id
+       ORDER BY created_at DESC
+       LIMIT 1
+     ) l ON TRUE
+     WHERE o.role_type = 'provider'
+     ORDER BY o.created_at DESC`,
+  )
+  res.json(rows.map((r) => mapOnboardingRow(r as Parameters<typeof mapOnboardingRow>[0])))
+})
+
+app.get('/api/onboarding/mine', async (req, res) => {
+  const uid = userId(req)
+  if (!uid) {
+    res.status(401).json({ error: 'X-User-Id required' })
+    return
+  }
+  const { rows } = await query(
+    `SELECT * FROM onboarding_applications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+    [uid],
+  )
+  res.json(rows[0] ? mapOnboardingRow(rows[0] as Parameters<typeof mapOnboardingRow>[0]) : null)
 })
 
 app.patch('/api/onboarding/:id', async (req, res) => {
+  const uid = userId(req)
+  if (!uid) {
+    res.status(401).json({ error: 'X-User-Id required' })
+    return
+  }
+  const u = await query(`SELECT role, display_name FROM users WHERE id = $1`, [uid])
+  if (u.rows[0]?.role !== 'platform_admin') {
+    res.status(403).json({ error: '需要平台管理员权限' })
+    return
+  }
   const { status, rejectReason } = req.body as { status: string; rejectReason?: string }
   await query(`UPDATE onboarding_applications SET status = $1, reject_reason = $2 WHERE id = $3`, [
     status,
@@ -872,13 +1215,55 @@ app.patch('/api/onboarding/:id', async (req, res) => {
   if (status === 'approved' && appRow.rows[0]?.user_id) {
     await query(`UPDATE users SET provider_approved = TRUE WHERE id = $1`, [appRow.rows[0].user_id])
   }
+  await query(
+    `INSERT INTO onboarding_review_logs (id, application_id, action, reason, operator_id, operator_name)
+     VALUES ($1,$2,$3,$4,$5,$6)`,
+    [
+      newId('orl'),
+      req.params.id,
+      status,
+      rejectReason ?? null,
+      uid,
+      (u.rows[0]?.display_name as string) ?? null,
+    ],
+  )
   res.json({ ok: true })
+})
+
+app.get('/api/onboarding/:id/logs', async (req, res) => {
+  const uid = userId(req)
+  if (!uid) {
+    res.status(401).json({ error: 'X-User-Id required' })
+    return
+  }
+  const u = await query(`SELECT role FROM users WHERE id = $1`, [uid])
+  if (u.rows[0]?.role !== 'platform_admin') {
+    res.status(403).json({ error: '需要平台管理员权限' })
+    return
+  }
+  const { rows } = await query(
+    `SELECT * FROM onboarding_review_logs WHERE application_id = $1 ORDER BY created_at DESC`,
+    [req.params.id],
+  )
+  res.json(rows.map((r) => mapOnboardingLogRow(r as Parameters<typeof mapOnboardingLogRow>[0])))
 })
 
 app.post('/api/onboarding', async (req, res) => {
   const uid = userId(req)
   if (!uid) {
     res.status(401).json({ error: 'X-User-Id required' })
+    return
+  }
+  const existing = await query(
+    `SELECT id, status FROM onboarding_applications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+    [uid],
+  )
+  if (existing.rows[0]?.status === 'pending') {
+    res.status(409).json({ error: '已有待审核的入驻申请' })
+    return
+  }
+  if (existing.rows[0]?.status === 'approved') {
+    res.status(409).json({ error: '已通过入驻审核' })
     return
   }
   const b = req.body as {
@@ -888,11 +1273,38 @@ app.post('/api/onboarding', async (req, res) => {
     cities?: string[]
     contactName: string
     contactPhone: string
+    caseNote?: string
+    resourceAccounts?: Array<{
+      platform: string
+      accountName: string
+      followers?: string
+      quoteRange?: string
+      caseLink?: string
+    }>
+    serviceCapabilities?: {
+      contentFormats?: string[]
+      serviceIndustries?: string[]
+      serviceCities?: string[]
+      revisionPolicy?: string
+      settlementRule?: string
+    }
+    pricingSchedule?: {
+      basePrice?: string
+      urgentSurcharge?: string
+      nextAvailableDate?: string
+      monthlyCapacity?: string
+    }
   }
+  const casePayload = JSON.stringify({
+    caseNote: b.caseNote?.trim() || '',
+    resourceAccounts: b.resourceAccounts ?? [],
+    serviceCapabilities: b.serviceCapabilities ?? {},
+    pricingSchedule: b.pricingSchedule ?? {},
+  })
   const id = newId('o')
   await query(
-    `INSERT INTO onboarding_applications (id, user_id, role_type, display_name, subject_type, industry_tags, cities, contact_name, contact_phone, status)
-     VALUES ($1,$2,'provider',$3,$4,$5,$6,$7,$8,'pending')`,
+    `INSERT INTO onboarding_applications (id, user_id, role_type, display_name, subject_type, industry_tags, cities, contact_name, contact_phone, case_note, status)
+     VALUES ($1,$2,'provider',$3,$4,$5,$6,$7,$8,$9,'pending')`,
     [
       id,
       uid,
@@ -902,7 +1314,14 @@ app.post('/api/onboarding', async (req, res) => {
       JSON.stringify(b.cities ?? []),
       b.contactName,
       b.contactPhone,
+      casePayload,
     ],
+  )
+  const submitter = await query(`SELECT display_name FROM users WHERE id = $1`, [uid])
+  await query(
+    `INSERT INTO onboarding_review_logs (id, application_id, action, reason, operator_id, operator_name)
+     VALUES ($1,$2,'submitted',NULL,$3,$4)`,
+    [newId('orl'), id, uid, (submitter.rows[0]?.display_name as string) ?? null],
   )
   res.status(201).json({ id, status: 'pending' })
 })
@@ -917,10 +1336,15 @@ app.post('/api/projects', async (req, res) => {
     name: string
     brandId: string
     startDate: string
-    endDate: string
+    endDate?: string | null
     totalBudget: number
     city?: string
     industry?: string
+    goals?: string
+  }
+  if (!b.startDate?.trim()) {
+    res.status(400).json({ error: '请填写项目开始日期' })
+    return
   }
   const brand = await query(`SELECT * FROM brands WHERE id = $1 AND publisher_id = $2`, [
     b.brandId,
@@ -935,9 +1359,20 @@ app.post('/api/projects', async (req, res) => {
   const city = b.city ?? brand.rows[0].city ?? '全国'
   const budget = Number(b.totalBudget) || 0
   await query(
-    `INSERT INTO projects (id, brand_id, publisher_id, name, industry, city, start_date, end_date, total_budget, frozen_budget, spent_budget, available_budget, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,0,0,$9,$9,'active')`,
-    [id, b.brandId, uid, b.name, industry, city, b.startDate, b.endDate, budget, budget],
+    `INSERT INTO projects (id, brand_id, publisher_id, name, industry, city, start_date, end_date, total_budget, frozen_budget, spent_budget, available_budget, status, goals)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0,0,$9,'active',$10)`,
+    [
+      id,
+      b.brandId,
+      uid,
+      b.name,
+      industry,
+      city,
+      b.startDate,
+      b.endDate?.trim() ? b.endDate : null,
+      budget,
+      b.goals ?? null,
+    ],
   )
   const { rows } = await query(`SELECT * FROM projects WHERE id = $1`, [id])
   res.status(201).json(mapProject(rows[0]))
@@ -1002,7 +1437,8 @@ app.post('/api/tasks', async (req, res) => {
     return
   }
   const b = req.body as {
-    projectId: string
+    brandId?: string
+    projectId?: string
     type: string
     title: string
     description: string
@@ -1013,23 +1449,45 @@ app.post('/api/tasks', async (req, res) => {
     acceptanceCriteria: string[]
     publish?: boolean
   }
-  const proj = await query(`SELECT * FROM projects WHERE id = $1 AND publisher_id = $2`, [
-    b.projectId,
-    uid,
-  ])
-  if (!proj.rows[0]) {
-    res.status(400).json({ error: '项目不存在' })
+  let brandId = b.brandId
+  let projectId = b.projectId ?? null
+
+  if (projectId) {
+    const proj = await query(`SELECT * FROM projects WHERE id = $1 AND publisher_id = $2`, [
+      projectId,
+      uid,
+    ])
+    if (!proj.rows[0]) {
+      res.status(400).json({ error: '项目不存在' })
+      return
+    }
+    brandId = brandId ?? proj.rows[0].brand_id
+  }
+
+  if (!brandId) {
+    res.status(400).json({ error: '请选择品牌' })
     return
   }
+
+  const brand = await query(`SELECT id FROM brands WHERE id = $1 AND publisher_id = $2`, [
+    brandId,
+    uid,
+  ])
+  if (!brand.rows[0]) {
+    res.status(400).json({ error: '品牌不存在' })
+    return
+  }
+
   const id = newId('t')
   const status: TaskStatus = b.publish ? 'open' : 'draft'
   const scheduled = b.scheduledDate ?? b.dueDate
   await query(
-    `INSERT INTO tasks (id, project_id, publisher_id, type, title, description, budget, pricing_mode, due_date, scheduled_date, priority, status, acceptance_criteria)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'P1',$11,$12)`,
+    `INSERT INTO tasks (id, brand_id, project_id, publisher_id, type, title, description, budget, pricing_mode, due_date, scheduled_date, priority, status, acceptance_criteria)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'P1',$12,$13)`,
     [
       id,
-      b.projectId,
+      brandId,
+      projectId,
       uid,
       b.type,
       b.title,
@@ -1042,11 +1500,8 @@ app.post('/api/tasks', async (req, res) => {
       JSON.stringify(b.acceptanceCriteria ?? []),
     ],
   )
-  if (status === 'open') {
-    await query(
-      `UPDATE projects SET frozen_budget = frozen_budget + $1, available_budget = available_budget - $1 WHERE id = $2`,
-      [b.budget, b.projectId],
-    )
+  if (status === 'open' && projectId) {
+    await recalculateProjectBudget(projectId)
   }
   const task = await loadTaskById(id)
   res.status(201).json(task)
@@ -1130,10 +1585,6 @@ app.post('/api/tasks/:id/publish', async (req, res) => {
     return
   }
   await setTaskStatus(req.params.id, 'open')
-  await query(
-    `UPDATE projects SET frozen_budget = frozen_budget + $1, available_budget = available_budget - $1 WHERE id = $2`,
-    [task.budget, task.projectId],
-  )
   res.json(await loadTaskById(req.params.id))
 })
 
@@ -1274,11 +1725,20 @@ app.post('/api/tasks/:id/accept-delivery', async (req, res) => {
     res.status(404).json({ error: '任务不存在' })
     return
   }
+  if (task.status !== 'submitted') {
+    res.status(400).json({ error: '仅待验收状态可验收通过' })
+    return
+  }
   if (!task.deliverables?.length) {
     res.status(400).json({ error: '无交付物不可验收' })
     return
   }
-  await acceptDelivery(req.params.id)
+  try {
+    await acceptDelivery(req.params.id)
+  } catch (e) {
+    res.status(400).json({ error: e instanceof Error ? e.message : '验收失败' })
+    return
+  }
   res.json(await loadTaskById(req.params.id))
 })
 
@@ -1294,7 +1754,20 @@ app.post('/api/tasks/:id/revision', async (req, res) => {
     res.status(404).json({ error: '任务不存在' })
     return
   }
-  await setTaskStatus(req.params.id, 'revision', { revisionReason: reason })
+  if (task.status !== 'submitted') {
+    res.status(400).json({ error: '仅待验收状态可要求返修' })
+    return
+  }
+  if (!task.deliverables?.length) {
+    res.status(400).json({ error: '尚无交付物，无法发起返修' })
+    return
+  }
+  try {
+    await setTaskStatus(req.params.id, 'revision', { revisionReason: reason.trim() })
+  } catch (e) {
+    res.status(400).json({ error: e instanceof Error ? e.message : '返修失败' })
+    return
+  }
   res.json(await loadTaskById(req.params.id))
 })
 
@@ -1352,6 +1825,12 @@ app.post('/api/ai-plans/:projectId/apply', async (req, res) => {
     res.status(404).json({ error: '无可用 AI 计划' })
     return
   }
+  const proj = await query(`SELECT brand_id FROM projects WHERE id = $1`, [req.params.projectId])
+  const brandId = proj.rows[0]?.brand_id as string | undefined
+  if (!brandId) {
+    res.status(400).json({ error: '项目不存在' })
+    return
+  }
   const drafts = plan.rows[0].draft_tasks as Array<{
     date: string
     type: string
@@ -1363,10 +1842,11 @@ app.post('/api/ai-plans/:projectId/apply', async (req, res) => {
   for (const d of drafts) {
     const id = newId('t')
     await query(
-      `INSERT INTO tasks (id, project_id, publisher_id, type, title, description, budget, pricing_mode, due_date, scheduled_date, priority, status, acceptance_criteria, geo_analysis_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'P1','draft',$11,$12)`,
+      `INSERT INTO tasks (id, brand_id, project_id, publisher_id, type, title, description, budget, pricing_mode, due_date, scheduled_date, priority, status, acceptance_criteria, geo_analysis_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'P1','draft',$12,$13)`,
       [
         id,
+        brandId,
         req.params.projectId,
         uid,
         d.type,
@@ -1507,6 +1987,20 @@ app.post('/api/tasks/:id/intervene', async (req, res) => {
   res.json(await loadTaskById(req.params.id))
 })
 
+/** 演示：将接单端体验账号恢复为「未入驻」初始状态 */
+app.post('/api/demo/reset-provider-onboarding', async (req, res) => {
+  const phone = ((req.body as { phone?: string })?.phone ?? '13900000004').trim()
+  const userRes = await query(`SELECT id FROM users WHERE phone = $1 AND role = 'provider'`, [phone])
+  if (!userRes.rows[0]) {
+    res.status(404).json({ error: '演示接单账号不存在' })
+    return
+  }
+  const uid = userRes.rows[0].id as string
+  await query(`UPDATE users SET provider_approved = FALSE WHERE id = $1`, [uid])
+  await query(`DELETE FROM onboarding_applications WHERE user_id = $1`, [uid])
+  res.json({ ok: true, userId: uid })
+})
+
 app.get('/api/provider/resources', async (req, res) => {
   const uid = userId(req)
   if (!uid) {
@@ -1526,15 +2020,41 @@ app.post('/api/provider/resources', async (req, res) => {
     res.status(401).json({ error: 'X-User-Id required' })
     return
   }
-  const b = req.body as { name: string; url?: string; priceRange?: string; note?: string }
+  const b = req.body as {
+    resourceType?: string
+    mediaPlatform?: string
+    mediaAttribute?: string
+    name: string
+    logoUrl?: string
+    url?: string
+    priceRange?: string
+    note?: string
+  }
   if (!b.name?.trim()) {
     res.status(400).json({ error: '资源名称必填' })
     return
   }
+  const resourceType = b.resourceType === 'other' ? 'other' : 'media'
+  if (resourceType === 'media' && !b.mediaAttribute?.trim()) {
+    res.status(400).json({ error: '请选择媒体属性（官方、自媒体等）' })
+    return
+  }
   const id = newId('res')
   await query(
-    `INSERT INTO provider_resources (id, provider_id, name, url, price_range, note) VALUES ($1,$2,$3,$4,$5,$6)`,
-    [id, uid, b.name.trim(), b.url ?? null, b.priceRange ?? null, b.note ?? null],
+    `INSERT INTO provider_resources (id, provider_id, resource_type, media_platform, media_attribute, name, logo_url, url, price_range, note)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [
+      id,
+      uid,
+      resourceType,
+      resourceType === 'media' ? b.mediaPlatform ?? null : null,
+      resourceType === 'media' ? b.mediaAttribute?.trim() ?? null : null,
+      b.name.trim(),
+      b.logoUrl?.trim() || null,
+      b.url ?? null,
+      b.priceRange ?? null,
+      b.note ?? null,
+    ],
   )
   const row = await query(`SELECT * FROM provider_resources WHERE id = $1`, [id])
   res.status(201).json(mapProviderResource(row.rows[0]))
@@ -1547,7 +2067,11 @@ app.patch('/api/provider/resources/:id', async (req, res) => {
     return
   }
   const b = req.body as {
+    resourceType?: string
+    mediaPlatform?: string
+    mediaAttribute?: string
     name?: string
+    logoUrl?: string
     url?: string
     priceRange?: string
     note?: string
@@ -1561,16 +2085,26 @@ app.patch('/api/provider/resources/:id', async (req, res) => {
     res.status(404).json({ error: '资源不存在' })
     return
   }
+  const resourceType =
+    b.resourceType === 'other' ? 'other' : b.resourceType === 'media' ? 'media' : null
   await query(
     `UPDATE provider_resources SET
-      name = COALESCE($1, name),
-      url = COALESCE($2, url),
-      price_range = COALESCE($3, price_range),
-      note = COALESCE($4, note),
-      status = COALESCE($5, status)
-     WHERE id = $6`,
+      resource_type = COALESCE($1, resource_type),
+      media_platform = COALESCE($2, media_platform),
+      media_attribute = COALESCE($3, media_attribute),
+      name = COALESCE($4, name),
+      logo_url = COALESCE($5, logo_url),
+      url = COALESCE($6, url),
+      price_range = COALESCE($7, price_range),
+      note = COALESCE($8, note),
+      status = COALESCE($9, status)
+     WHERE id = $10`,
     [
+      resourceType,
+      b.mediaPlatform ?? null,
+      b.mediaAttribute ?? null,
       b.name?.trim() ?? null,
+      b.logoUrl !== undefined ? b.logoUrl?.trim() || null : null,
       b.url ?? null,
       b.priceRange ?? null,
       b.note ?? null,
@@ -1586,16 +2120,64 @@ async function ensureDemoColumns() {
   await query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS revision_reason TEXT`)
   await query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS dispute_reason TEXT`)
   await query(`ALTER TABLE geo_analyses ADD COLUMN IF NOT EXISTS target_platforms JSONB DEFAULT '[]'`)
+  await query(`ALTER TABLE brands ADD COLUMN IF NOT EXISTS website VARCHAR(500)`)
   await query(
     `ALTER TABLE compute_accounts ADD COLUMN IF NOT EXISTS premium_unlocked BOOLEAN NOT NULL DEFAULT FALSE`,
   )
+  await query(`
+    DO $$ BEGIN
+      ALTER TABLE compute_accounts
+        ALTER COLUMN balance TYPE NUMERIC(12,2) USING (
+          CASE WHEN balance IS NOT NULL AND balance <= 20 THEN balance * 48 ELSE balance END
+        )::numeric(12,2);
+    EXCEPTION WHEN others THEN NULL;
+    END $$
+  `)
+  await query(`
+    DO $$ BEGIN
+      ALTER TABLE compute_ledger ALTER COLUMN amount TYPE NUMERIC(12,2) USING amount::numeric(12,2);
+      ALTER TABLE compute_ledger ALTER COLUMN balance_after TYPE NUMERIC(12,2) USING balance_after::numeric(12,2);
+    EXCEPTION WHEN others THEN NULL;
+    END $$
+  `)
   await ensureExtendedSchema()
+  await recalculateAllProjectBudgets()
 }
 
 ensureDemoColumns().catch((e) => console.warn('ensureDemoColumns', e))
 
+registerFreeArticleRoutes(app).catch((e) => console.warn('registerFreeArticleRoutes', e))
+
+registerGeoReportRoutes(app).catch((e) => console.warn('registerGeoReportRoutes', e))
+
+registerWebsiteOrderRoutes(app).catch((e) => console.warn('registerWebsiteOrderRoutes', e))
+registerPlatformMetricsRoutes(app)
+registerFreeGeoArticleRoutes(app).catch((e) => console.warn('registerFreeGeoArticleRoutes', e))
+
 app.listen(port, () => {
   console.log(`GEO mock API listening on http://127.0.0.1:${port}`)
+  if (isMinimaxEnabled()) {
+    console.log(
+      `[ai] MiniMax 已启用 · 模型 ${getMinimaxModel()}（密钥来自 mock-db/.env，不会进入 Git）`,
+    )
+  } else {
+    console.log('[ai] 未配置 MINIMAX_API_KEY，品牌/计划相关接口使用本地 Mock')
+  }
 })
 
-process.on('SIGTERM', () => pool.end())
+let poolClosed = false
+async function closePoolOnce() {
+  if (poolClosed) return
+  poolClosed = true
+  try {
+    await pool.end()
+  } catch {
+    /* tsx 热重载可能重复触发 */
+  }
+}
+process.once('SIGTERM', () => {
+  void closePoolOnce()
+})
+process.once('SIGINT', () => {
+  void closePoolOnce()
+})

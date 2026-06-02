@@ -3,7 +3,14 @@ import { Button } from '@/components/ui/button'
 import { publisherActions, providerActions } from '@/lib/task-status'
 import type { Task, TaskStatus } from '@/types'
 
-const PUBLISHER_LINK_ACTIONS = new Set(['验收通过', '返回修改', '平台介入', '查看'])
+const PUBLISHER_LINK_ACTIONS = new Set([
+  '验收通过',
+  '返回修改',
+  '平台介入',
+  '查看进度',
+  '查看返修进度',
+  '查看',
+])
 
 export function PublisherTaskActionButtons({
   task,
@@ -20,7 +27,21 @@ export function PublisherTaskActionButtons({
 
   return (
     <div className="flex flex-col gap-2">
+      {(task.status === 'submitted' || task.status === 'revision') && (
+        <Button type="button" size="sm" variant="outline" asChild>
+          <Link to={`/publisher/tasks/${task.id}`}>
+            {task.status === 'revision' ? '查看返修' : '去验收'}
+          </Link>
+        </Button>
+      )}
       {actions.map((label) => {
+        if (
+          (task.status === 'submitted' || task.status === 'revision') &&
+          PUBLISHER_LINK_ACTIONS.has(label)
+        ) {
+          return null
+        }
+        if (task.status === 'revision' && label === '平台介入') return null
         if (label === '编辑' && task.status === 'draft') {
           return (
             <Button key={label} type="button" size="sm" variant="outline" asChild>

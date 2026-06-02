@@ -7,6 +7,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { formatCurrency } from '@/lib/utils'
 import { useMvpData } from '@/contexts/mvp-data-context'
 
 export default function PlatformComputePage() {
@@ -37,8 +38,10 @@ export default function PlatformComputePage() {
                 <TableRow key={e.id}>
                   <TableCell>{new Date(e.createdAt).toLocaleString('zh-CN')}</TableCell>
                   <TableCell>{e.type}</TableCell>
-                  <TableCell>{e.amount}</TableCell>
-                  <TableCell>{e.balanceAfter}</TableCell>
+                  <TableCell>
+                    {e.amount > 0 ? `+${formatCurrency(e.amount)}` : formatCurrency(e.amount)}
+                  </TableCell>
+                  <TableCell>{formatCurrency(e.balanceAfter)}</TableCell>
                   <TableCell className="font-mono text-xs">{e.analysisId ?? '—'}</TableCell>
                   <TableCell>{e.remark}</TableCell>
                 </TableRow>

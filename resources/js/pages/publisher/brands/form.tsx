@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Sparkles } from 'lucide-react'
+import { Globe, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -13,9 +13,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { brandApi } from '@/api/brand-api'
+import { brandApi, type BrandWebsiteFetchResult } from '@/api/brand-api'
+import { BrandWebsiteFetchDialog } from '@/components/publisher/brand-website-fetch-dialog'
 import { useMvpData } from '@/contexts/mvp-data-context'
 import { trackEvent } from '@/lib/analytics'
+import { withCoreCities } from '@/lib/city-options'
 import type { Brand } from '@/types'
 
 const CUSTOM_INDUSTRY = '__custom__'
@@ -36,6 +38,7 @@ export default function PublisherBrandFormPage() {
     businessDescription: '',
     competitors: '',
     keywords: '',
+    website: '',
   })
   const [industries, setIndustries] = useState<string[]>([])
   const [cities, setCities] = useState<string[]>([])
@@ -43,15 +46,19 @@ export default function PublisherBrandFormPage() {
   const [cityMode, setCityMode] = useState<'select' | 'custom'>('select')
   const [aiHint, setAiHint] = useState('')
   const [aiLoading, setAiLoading] = useState(false)
+  const [websiteInput, setWebsiteInput] = useState('')
+  const [websiteLoading, setWebsiteLoading] = useState(false)
+  const [websitePreviewOpen, setWebsitePreviewOpen] = useState(false)
+  const [websitePreview, setWebsitePreview] = useState<BrandWebsiteFetchResult | null>(null)
 
   const loadCities = useCallback(async (industry: string) => {
     try {
       const opts = await brandApi.formOptions(industry || undefined)
       setIndustries(opts.industries)
-      setCities(opts.cities)
+      setCities(withCoreCities(opts.cities))
     } catch {
       setIndustries(['医美/口腔', '教育', '企业服务/SaaS', '本地生活服务'])
-      setCities(['南京', '上海', '杭州', '北京'])
+      setCities(['南京', '杭州', '上海', '北京'])
     }
   }, [])
 
@@ -69,7 +76,9 @@ export default function PublisherBrandFormPage() {
         businessDescription: existing.businessDescription,
         competitors: existing.competitors ?? '',
         keywords: existing.keywords ?? '',
+        website: existing.website ?? '',
       })
+      setWebsiteInput(existing.website ?? '')
     }
   }, [existing])
 
@@ -84,6 +93,53 @@ export default function PublisherBrandFormPage() {
           : 'custom',
     )
   }, [existing, industries, cities])
+
+  const applyWebsitePreview = async () => {
+    if (!websitePreview) return
+    setForm((f) => ({
+      ...f,
+      website: websitePreview.website,
+      name: websitePreview.name,
+      industry: websitePreview.industry,
+      city: websitePreview.city,
+      businessDescription: websitePreview.businessDescription,
+      competitors: websitePreview.competitors,
+      keywords: websitePreview.keywords,
+    }))
+    setWebsiteInput(websitePreview.website)
+    if (industries.includes(websitePreview.industry)) {
+      setIndustryMode('select')
+    } else {
+      setIndustryMode('custom')
+    }
+    const opts = await brandApi.formOptions(websitePreview.industry)
+    setIndustries(opts.industries)
+    setCities(opts.cities)
+    setCityMode(opts.cities.includes(websitePreview.city) ? 'select' : 'custom')
+    setAiHint(websitePreview.reasoning)
+    setWebsitePreviewOpen(false)
+    trackEvent('brand_update', { action: 'website_fetch_apply', brand_id: form.id })
+  }
+
+  const fetchFromWebsite = async () => {
+    if (!websiteInput.trim()) {
+      alert('请先输入品牌官网地址')
+      return
+    }
+    setWebsitePreviewOpen(true)
+    setWebsiteLoading(true)
+    setWebsitePreview(null)
+    try {
+      const res = await brandApi.fetchFromWebsite(websiteInput)
+      setWebsitePreview(res)
+      trackEvent('brand_update', { action: 'website_fetch', brand_id: form.id })
+    } catch (e) {
+      setWebsitePreviewOpen(false)
+      alert(e instanceof Error ? e.message : '官网抓取失败')
+    } finally {
+      setWebsiteLoading(false)
+    }
+  }
 
   const runAiAssist = async (scope: 'keywords' | 'all') => {
     if (!form.name.trim() && !form.businessDescription.trim()) {
@@ -167,14 +223,71 @@ export default function PublisherBrandFormPage() {
           {aiHint}
         </p>
       )}
+
+      <BrandWebsiteFetchDialog
+        result={websitePreview}
+        open={websitePreviewOpen}
+        loading={websiteLoading}
+        onOpenChange={(open) => {
+          setWebsitePreviewOpen(open)
+          if (!open) {
+            setWebsitePreview(null)
+            setWebsiteLoading(false)
+          }
+        }}
+        onApply={() => void applyWebsitePreview()}
+      />
+
+      <Card className="border-primary/20 bg-accent/10">
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Globe className="h-4 w-4 text-primary" />
+            从官网获取信息
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            输入品牌官网 URL，系统抓取页面摘要并生成行业、业务与关键词建议；确认后再写入下方表单。
+          </p>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2 sm:flex-row">
+          <Input
+            type="url"
+            placeholder="https://www.example-dental.com"
+            value={websiteInput}
+            onChange={(e) => setWebsiteInput(e.target.value)}
+            className="flex-1"
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={websiteLoading}
+            onClick={() => void fetchFromWebsite()}
+          >
+            {websiteLoading ? '抓取中…' : '抓取并预览'}
+          </Button>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle>品牌基础资料</CardTitle>
           <p className="text-sm text-muted-foreground">
-            行业、城市请从筛选列表选择；目标关键词可由 AI Mock 根据品牌信息生成（PRD §5.2）
+            行业、城市请从筛选列表选择；也可使用上方官网抓取或右侧 AI 智能填充（PRD §5.2）
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="website">官网地址</Label>
+            <Input
+              id="website"
+              type="url"
+              placeholder="https://"
+              value={form.website ?? ''}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, website: e.target.value }))
+                setWebsiteInput(e.target.value)
+              }}
+            />
+          </div>
           <div className="space-y-2">
             <Label htmlFor="name">品牌名称 *</Label>
             <Input
@@ -223,6 +336,23 @@ export default function PublisherBrandFormPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="city">城市/区域</Label>
+              <div className="flex flex-wrap gap-2">
+                {['南京', '杭州'].map((c) => (
+                  <Button
+                    key={c}
+                    type="button"
+                    size="sm"
+                    variant={form.city === c ? 'default' : 'outline'}
+                    disabled={!form.industry}
+                    onClick={() => {
+                      setCityMode('select')
+                      setForm((f) => ({ ...f, city: c }))
+                    }}
+                  >
+                    {c}
+                  </Button>
+                ))}
+              </div>
               <Select
                 value={citySelectValue}
                 onValueChange={(v) => {

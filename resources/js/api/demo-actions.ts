@@ -1,15 +1,16 @@
 import { api } from '@/api/client'
-import type { Project, Task } from '@/types'
+import type { AiPlanDraft, AiPlanRefineProposal, Project, Task } from '@/types'
 
 export const demoApi = {
   createProject: (body: {
     name: string
     brandId: string
     startDate: string
-    endDate: string
+    endDate?: string
     totalBudget: number
     city?: string
     industry?: string
+    goals?: string
   }) => api.post<Project>('/projects', body),
 
   updateTask: (
@@ -32,7 +33,8 @@ export const demoApi = {
     api.patch<Project>(`/projects/${projectId}`, { status: 'archived' }),
 
   createTask: (body: {
-    projectId: string
+    brandId: string
+    projectId?: string
     type: string
     title: string
     description: string
@@ -79,6 +81,22 @@ export const demoApi = {
       geoAnalysisId,
     }),
 
+  refineAiPlan: (planId: string) =>
+    api.post<AiPlanRefineProposal>(`/ai-plans/${planId}/refine`, {}),
+
+  updateAiPlanDraft: (
+    planId: string,
+    draftTasks: Array<{
+      date: string
+      type: string
+      title: string
+      budget: number
+      pricingMode: string
+      acceptHint: string
+    }>,
+    meta?: { summary?: string; reasoning?: string[] },
+  ) => api.patch<AiPlanDraft>(`/ai-plans/${planId}`, { draftTasks, ...meta }),
+
   submitOnboarding: (body: {
     displayName: string
     subjectType: string
@@ -86,8 +104,42 @@ export const demoApi = {
     cities?: string[]
     contactName: string
     contactPhone: string
+    caseNote?: string
+    resourceAccounts?: Array<{
+      platform: string
+      accountName: string
+      followers?: string
+      quoteRange?: string
+      caseLink?: string
+    }>
+    serviceCapabilities?: {
+      contentFormats?: string[]
+      serviceIndustries?: string[]
+      serviceCities?: string[]
+      revisionPolicy?: string
+      settlementRule?: string
+    }
+    pricingSchedule?: {
+      basePrice?: string
+      urgentSurcharge?: string
+      nextAvailableDate?: string
+      monthlyCapacity?: string
+    }
   }) => api.post('/onboarding', body),
 
-  reviewOnboarding: (id: string, status: string, rejectReason?: string) =>
-    api.patch(`/onboarding/${id}`, { status, rejectReason }),
+  getMyOnboarding: () =>
+    api.get<import('@/types').OnboardingApplication | null>('/onboarding/mine'),
+
+  getOnboardingLogs: (id: string) =>
+    api.get<import('@/types').OnboardingReviewLog[]>(`/onboarding/${id}/logs`),
+
+  /** 演示：恢复接单端为未入驻（清除审核通过与待审申请） */
+  resetProviderOnboarding: (phone = '13900000004') =>
+    api.post<{ ok: boolean }>('/demo/reset-provider-onboarding', { phone }),
+
+  reviewOnboarding: (
+    id: string,
+    status: 'approved' | 'rejected' | 'need_more_info',
+    rejectReason?: string,
+  ) => api.patch(`/onboarding/${id}`, { status, rejectReason }),
 }

@@ -51,7 +51,7 @@ CREATE TABLE projects (
     industry        VARCHAR(100) NOT NULL,
     city            VARCHAR(100) NOT NULL,
     start_date      DATE NOT NULL,
-    end_date        DATE NOT NULL,
+    end_date        DATE,
     total_budget    NUMERIC(12, 2) NOT NULL,
     frozen_budget   NUMERIC(12, 2) NOT NULL DEFAULT 0,
     spent_budget    NUMERIC(12, 2) NOT NULL DEFAULT 0,
@@ -81,7 +81,8 @@ CREATE TABLE geo_analyses (
 
 CREATE TABLE tasks (
     id                  VARCHAR(32) PRIMARY KEY,
-    project_id          VARCHAR(32) NOT NULL REFERENCES projects(id),
+    brand_id            VARCHAR(32) REFERENCES brands(id),
+    project_id          VARCHAR(32) REFERENCES projects(id),
     publisher_id        VARCHAR(32) NOT NULL REFERENCES users(id),
     assignee_provider_id VARCHAR(32) REFERENCES users(id),
     assignee_name       VARCHAR(100),
@@ -156,6 +157,7 @@ CREATE TABLE app_config (
 CREATE INDEX idx_brands_publisher ON brands(publisher_id);
 CREATE INDEX idx_projects_brand ON projects(brand_id);
 CREATE INDEX idx_tasks_project ON tasks(project_id);
+CREATE INDEX idx_tasks_brand ON tasks(brand_id);
 CREATE INDEX idx_tasks_status ON tasks(status);
 CREATE INDEX idx_geo_brand ON geo_analyses(brand_id);
 CREATE INDEX idx_ledger_user ON compute_ledger(user_id);

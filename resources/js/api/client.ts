@@ -16,9 +16,14 @@ function resolveApiBase(): string {
 const API_BASE = resolveApiBase()
 
 let currentUserId: string | null = null
+let clientChannel: string | null = null
 
 export function setApiUserId(userId: string | null) {
   currentUserId = userId
+}
+
+export function setApiClientChannel(channel: string | null) {
+  clientChannel = channel
 }
 
 export function getApiUserId() {
@@ -42,6 +47,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...(init?.headers as Record<string, string> | undefined),
   }
   if (currentUserId) headers['X-User-Id'] = currentUserId
+  if (clientChannel) headers['X-Client-Channel'] = clientChannel
 
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers })
   const text = await res.text()
@@ -87,6 +93,8 @@ export interface SnapshotResponse {
   onboarding: import('@/types').OnboardingApplication[]
   dashboard: import('@/types').PlatformDashboard
   publishers?: import('@/types').User[]
+  wallet?: import('@/types').PublisherWalletSummary
+  publisherAccounts?: import('@/types').PlatformPublisherAccount[]
 }
 
 export function fetchSnapshot() {

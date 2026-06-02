@@ -17,12 +17,18 @@ import { useAuth } from '@/contexts/auth-context'
 import { roleHome } from '@/layouts/portal-shell'
 import type { UserRole } from '@/types'
 
+const DEMO_PHONES: Record<UserRole, string> = {
+  publisher: '13800000001',
+  provider: '13900000004',
+  platform_admin: '13800000000',
+}
+
 export default function AuthLoginPage() {
   const { login, isAuthenticated, user } = useAuth()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const defaultRole = (params.get('role') as UserRole) || 'publisher'
-  const [phone, setPhone] = useState('13800000001')
+  const [phone, setPhone] = useState(DEMO_PHONES[defaultRole])
   const [code, setCode] = useState('123456')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<UserRole>(defaultRole)
@@ -32,9 +38,15 @@ export default function AuthLoginPage() {
 
   useEffect(() => {
     if (isAuthenticated && user.id !== 'guest') {
-      navigate(roleHome(user.role), { replace: true })
+      navigate(roleHome(user.role, { providerApproved: user.providerApproved }), {
+        replace: true,
+      })
     }
   }, [isAuthenticated, user.id, user.role, navigate])
+
+  useEffect(() => {
+    setPhone(DEMO_PHONES[role])
+  }, [role])
 
   const submit = async () => {
     setError('')
@@ -55,7 +67,12 @@ export default function AuthLoginPage() {
         usePassword: mode === 'login' && loginMethod === 'password',
         password: loginMethod === 'password' ? password : undefined,
       })
-      navigate(roleHome(role), { replace: true })
+      navigate(
+        roleHome(role, {
+          providerApproved: role === 'provider' ? phone === '13900000002' : undefined,
+        }),
+        { replace: true },
+      )
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '登录失败')
     }
@@ -67,7 +84,8 @@ export default function AuthLoginPage() {
         <CardHeader>
           <CardTitle>手机号{mode === 'register' ? '注册' : '登录'}</CardTitle>
           <p className="text-sm text-muted-foreground">
-            MVP 演示：验证码任意 4 位以上；密码登录默认 123456；新商家注册赠送 1 次 GEO 分析算力
+            MVP 演示：验证码任意 4 位以上；密码登录默认 123456。接单端未入驻体验号{' '}
+            <span className="font-mono text-foreground">13900000004</span>
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -148,6 +166,8 @@ export default function AuthLoginPage() {
               </div>
               <p className="text-xs text-muted-foreground">
                 发布端注册后无需审核；接单端注册后须提交入驻并通过审核方可接单。
+                演示：未入驻接单端 <span className="font-mono">13900000004</span>，已入驻{' '}
+                <span className="font-mono">13900000002</span>。
               </p>
             </TabsContent>
           </Tabs>

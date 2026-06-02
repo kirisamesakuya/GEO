@@ -18,6 +18,7 @@ interface AuthContextValue {
     role: UserRole,
     options?: { displayName?: string; password?: string; usePassword?: boolean },
   ) => Promise<void>
+  refreshSession: () => Promise<void>
   logout: () => void
   switchRole: (role: UserRole) => void
 }
@@ -89,6 +90,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persist],
   )
 
+  const refreshSession = useCallback(async () => {
+    if (user.id === 'guest') return
+    const { user: next } = await api.get<{ user: User }>('/auth/me')
+    setUser(next)
+    persist(next)
+  }, [user.id, persist])
+
   const logout = useCallback(() => {
     setUser(GUEST)
     persist(null)
@@ -113,10 +121,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       isAuthenticated,
       login,
+      refreshSession,
       logout,
       switchRole,
     }),
-    [user, isAuthenticated, login, logout, switchRole],
+    [user, isAuthenticated, login, refreshSession, logout, switchRole],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

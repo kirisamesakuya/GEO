@@ -5,6 +5,14 @@ export const TASK_STATUS_LABELS: Record<
   { publisher: string; provider: string; platform: string }
 > = {
   draft: { publisher: '草稿', provider: '不可见', platform: '草稿' },
+  generating: { publisher: '生成中', provider: '不可见', platform: '生成中' },
+  pending_confirm: { publisher: '待确认', provider: '不可见', platform: '待确认' },
+  confirmed: { publisher: '已确认', provider: '不可见', platform: '已确认' },
+  hermes_pending: { publisher: '待发布', provider: '不可见', platform: 'Hermes 待发布' },
+  publishing: { publisher: '发布中', provider: '不可见', platform: '发布中' },
+  published: { publisher: '已发布', provider: '不可见', platform: '已发布' },
+  publish_failed: { publisher: '发布失败', provider: '不可见', platform: '发布失败' },
+  failed: { publisher: '生成失败', provider: '不可见', platform: '生成失败' },
   open: { publisher: '待接单', provider: '可接单', platform: '待接单' },
   quoted: { publisher: '待选接单方', provider: '已报价', platform: '待确认报价' },
   assigned: { publisher: '已接单', provider: '已接单', platform: '已分配' },
@@ -29,6 +37,20 @@ export type StatusTone = 'default' | 'warning' | 'success' | 'danger' | 'info'
 
 export function statusTone(status: TaskStatus): StatusTone {
   switch (status) {
+    case 'generating':
+    case 'hermes_pending':
+    case 'publishing':
+      return 'info'
+    case 'pending_confirm':
+    case 'confirmed':
+      return 'warning'
+    case 'published':
+    case 'accepted':
+    case 'completed':
+      return 'success'
+    case 'publish_failed':
+    case 'failed':
+      return 'danger'
     case 'open':
     case 'quoted':
       return 'info'
@@ -39,9 +61,6 @@ export function statusTone(status: TaskStatus): StatusTone {
       return 'warning'
     case 'revision':
       return 'warning'
-    case 'accepted':
-    case 'completed':
-      return 'success'
     case 'cancelled':
       return 'default'
     case 'dispute':
@@ -66,7 +85,7 @@ export function publisherActions(status: TaskStatus, _pricingMode: PricingMode):
     case 'submitted':
       return ['验收通过', '返回修改', '平台介入']
     case 'revision':
-      return ['查看进度', '平台介入']
+      return ['查看返修进度', '平台介入']
     case 'dispute':
       return ['补充证据']
     default:
